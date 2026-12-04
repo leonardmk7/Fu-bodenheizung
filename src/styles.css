@@ -86,6 +86,8 @@ h3 { font-size: 17px; margin: 0 0 10px; }
 .einheit { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--leise); pointer-events: none; }
 .mal { align-self: start; padding-top: 38px; color: var(--leise); font-size: 20px; }
 .ungueltig input { border-color: var(--fehler); background: var(--fehler-bg); }
+.ungueltig select[aria-invalid="true"] { border-color: var(--fehler); background-color: var(--fehler-bg); }
+.feld.raum .feldfehler { display: block; margin-top: 6px; }
 .feldfehler { color: var(--fehler); font-size: 15px; line-height: 1.35; }
 .hinweis-zeile { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--knapp); background: var(--knapp-bg); padding: 8px 10px; border-radius: 6px; }
 .entfernen {
@@ -180,7 +182,7 @@ input[type=checkbox], input[type=radio] { width: 20px; height: 20px; accent-colo
 .grundriss figcaption { font-weight: 700; font-size: 18px; margin-bottom: 12px; }
 .grundriss svg { display: block; overflow: visible; }
 .grundriss p { margin: 8px 0 0; }
-.raum-flaeche { fill: var(--rohr-hell); }
+.raum-flaeche { fill: var(--farbe, var(--rohr)); fill-opacity: .3; }
 .raum-rand { fill: none; stroke: var(--ink); stroke-width: 2; }
 .raster-linie { stroke: var(--rohr); stroke-opacity: .25; stroke-width: 1; }
 .raum-name { fill: var(--ink); font-size: 15px; font-weight: 600; }
@@ -238,22 +240,117 @@ button.klein-knopf { min-height: 42px; padding: 0 14px; font-size: 15px; }
 button.sekundaer:disabled { opacity: .45; cursor: default; }
 .raster-flaeche { fill-opacity: 1; }
 .raster-linie { stroke: var(--linie); stroke-width: 1; }
-.raum { cursor: grab; touch-action: none; outline: none; }
+.raum { outline: none; }
+.bearbeitbar .raum { cursor: grab; touch-action: none; }
 .raum.zieht { cursor: grabbing; }
 .raum.zieht .raum-flaeche { fill-opacity: .85; }
 .raum text { pointer-events: none; user-select: none; }
-.raum:hover .raum-rand { stroke: var(--rohr); }
+.bearbeitbar .raum:hover .raum-rand { stroke: var(--rohr); }
 .raum.aktiv .raum-rand { stroke: var(--rohr); stroke-width: 3; }
 .raum:focus-visible .raum-rand { stroke: var(--fokus); stroke-width: 3; }
 .dreh-griff { cursor: pointer; }
 .dreh-griff circle { fill: var(--rohr); stroke: var(--flaeche); stroke-width: 2; }
 .dreh-griff path { fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* PDF-Aktionen im Ergebnis */
-.pdf-box { margin-top: 24px; background: var(--flaeche); border: 1px solid var(--linie); border-left: 5px solid var(--rohr); border-radius: 12px; padding: 18px 20px; }
-.pdf-box h2 { font-size: 22px; margin: 0 0 4px; }
-.pdf-box p { margin: 0; }
-.pdf-box .aktionen { margin-top: 14px; }
-.pdf-box .meldung { margin: 14px 0 0; }
 .druck-rahmen { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
 .meldung.knapp p { margin: 6px 0 0; }
+
+/* Raumfarben und Beschriftungen */
+.bearbeitbar .raum:hover .raum-rand, .raum.aktiv .raum-rand { stroke: var(--farbe, var(--rohr)); }
+.raum.aktiv .raum-flaeche { fill-opacity: .42; }
+.beschriftung { pointer-events: none; user-select: none; }
+.beschriftung.aussen text { paint-order: stroke; stroke: var(--flaeche); stroke-width: 4px; stroke-linejoin: round; }
+.farbwahl { display: flex; gap: 6px; flex-wrap: wrap; }
+.farbe {
+  width: 32px; height: 32px; border-radius: 50%; cursor: pointer; padding: 0;
+  background: var(--farbe); border: 3px solid var(--flaeche); box-shadow: 0 0 0 1.5px var(--linie);
+}
+.farbe:hover { box-shadow: 0 0 0 2px var(--ink); }
+.farbe[aria-checked=true] { box-shadow: 0 0 0 2.5px var(--ink); }
+
+/* Hilfe-Kästen einheitlich im Heizrohr-Rot wie «Was ist eine Heizschleife?» */
+.hilfe.aufklapp { border-left: 5px solid var(--rohr); }
+.hilfe-icon { background: var(--rohr); }
+.hilfe-hinweis { color: var(--rohr); }
+h1 + .definition { margin-top: 16px; }
+.grundriss-leiste p { flex-basis: 100%; }
+.grundriss-knoepfe { width: 100%; min-height: 44px; }
+.auswahl-name { flex: 1 1 160px; }
+.farbe:disabled { opacity: .35; cursor: default; box-shadow: 0 0 0 1.5px var(--linie); }
+.link:disabled { color: var(--leise); text-decoration: none; cursor: default; opacity: .6; }
+
+/* Schrittnavigation: überall gleich – links zurück (Kontur), rechts weiter (rot) */
+.schritt-nav { display: flex; justify-content: space-between; align-items: center; gap: 12px 16px; flex-wrap: wrap; margin-top: 32px; padding-top: 22px; border-top: 1px solid var(--linie); }
+.dreh-griff path { stroke-width: 3.4; }
+
+/* Ergebnis: Grundriss als Teil von «So kommt das Ergebnis zustande» */
+.grundriss.eingebettet { background: none; border: 0; border-radius: 0; padding: 0; margin: 4px 0 0; }
+.grundriss.eingebettet figcaption, .unter-titel { font-size: 17px; font-weight: 700; margin: 0 0 10px; }
+.unter-titel { margin-top: 22px; }
+.nav-rechts { display: flex; flex-wrap: wrap; gap: 10px 12px; justify-content: flex-end; }
+.schritt-nav + .meldung { margin-top: 14px; }
+
+/* Schrittanzeige als Checkliste: eckige Kästchen.
+   aktuell = rotes Kästchen mit Nummer, erledigt = schwarzes Kästchen mit rotem Haken, offen = leeres Kästchen */
+.schritte .nr { border-radius: 4px; }
+.schritte .aktiv .nr { background: var(--rohr); border-color: var(--rohr); color: #fff; }
+.schritte .erledigt .nr { background: var(--ink); border-color: var(--ink); color: var(--rohr); font-size: 17px; font-weight: 900; }
+.schritte .erledigt { color: var(--ink); }
+.schritte .nr svg path { fill: none; stroke: var(--rohr); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+/* erledigt: durchsichtiges Kästchen mit schwarzem Rand und rotem Haken */
+.schritte .erledigt .nr { background: transparent; border-color: var(--ink); }
+.schritte .nr svg path { stroke-width: 2.4; }
+
+/* Hilfe nach «PDF per E-Mail senden» */
+.email-hilfe { display: grid; gap: 10px; }
+.email-hilfe p { margin: 0; }
+.email-hilfe textarea { width: 100%; font: 15px/1.5 Archivo, system-ui, sans-serif; padding: 10px 12px; border: 1.5px solid var(--linie); border-radius: 8px; background: var(--bg); color: var(--ink); resize: vertical; }
+.email-hilfe .aktionen { margin-top: 0; }
+a.knopf-link { min-height: 48px; padding: 0 22px; border-radius: 8px; font-weight: 600; display: inline-flex; align-items: center; text-decoration: none; }
+
+/* Stockwerke im Schritt «Maße erfassen» */
+.stockwerk { background: var(--bg); border: 1.5px solid var(--linie); border-radius: 14px; padding: 16px; margin: 0 0 18px; }
+.stockwerk-kopf { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; margin-bottom: 14px; }
+.stockwerk-icon { flex: none; width: 26px; height: 22px; background:
+  linear-gradient(var(--rohr), var(--rohr)) 0 100% / 100% 3px no-repeat,
+  linear-gradient(var(--rohr), var(--rohr)) 0 50% / 100% 3px no-repeat,
+  linear-gradient(var(--rohr), var(--rohr)) 0 0 / 100% 3px no-repeat; }
+select.stockwerk-name {
+  font: 800 21px/1.2 Archivo, system-ui, sans-serif; color: var(--ink); background: transparent; border: 1.5px solid transparent;
+  border-radius: 8px; padding: 6px 30px 6px 8px; margin-left: -8px; appearance: none; cursor: pointer;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23777' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 10px center;
+}
+select.stockwerk-name:hover { border-color: var(--linie); }
+.stockwerk-zahl { color: var(--leise); font-size: 16px; flex: 1; }
+.stockwerk .zeilen { margin-bottom: 12px; }
+.stockwerk > .klein { margin: 0 0 12px; }
+.stockwerk-neu {
+  width: 100%; min-height: 56px; border: 2px dashed var(--linie); border-radius: 14px; background: transparent;
+  color: var(--ink); font: 700 17px/1 Archivo, system-ui, sans-serif; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.stockwerk-neu span { color: var(--rohr); font-size: 22px; }
+.stockwerk-neu:hover { border-color: var(--rohr); background: var(--flaeche); }
+
+/* Ergebnis mit mehreren Stockwerken */
+.geschoss-liste { list-style: none; padding: 0; margin: 16px 0 0; border-top: 1px solid var(--linie); }
+.geschoss-liste li { display: grid; grid-template-columns: 1fr auto auto; gap: 4px 18px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--linie); font-variant-numeric: tabular-nums; }
+.geschoss-name { font-weight: 700; }
+.geschoss-flaeche { color: var(--leise); text-align: right; }
+.geschoss-n { font-weight: 700; color: var(--rohr); text-align: right; min-width: 9.5em; }
+.geschoss-knapp { grid-column: 1 / -1; justify-self: start; font-size: 14px; font-weight: 700; color: var(--knapp); background: var(--knapp-bg); border-radius: 4px; padding: 1px 8px; }
+.geschoss-block { margin: 24px 0; }
+.geschoss-block .kapazitaet { margin: 0; }
+.figcaption-zusatz { font-weight: 500; color: var(--leise); }
+.hilfe-inhalt .grundriss.eingebettet + .grundriss.eingebettet { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--linie); }
+.grundriss + .grundriss { margin-top: 18px; }
+.aufstellung .geschoss-kopf th { color: var(--rohr); font-size: 16px; font-weight: 800; padding-top: 16px; border-bottom: 0; }
+.aufstellung .geschoss-gruppe td:first-child:not([colspan]) { padding-left: 16px; }
+.aufstellung .geschoss-summe td { font-weight: 700; border-bottom: 1.5px solid var(--linie); }
+select.stockwerk-name { field-sizing: content; }
+.stockwerk-zahl { white-space: nowrap; }
+input.stockwerk-eigen {
+  font: 800 21px/1.2 Archivo, system-ui, sans-serif; color: var(--ink); background: var(--flaeche);
+  border: 1.5px solid var(--linie); border-radius: 8px; padding: 6px 10px; margin-left: -2px; width: min(16em, 100%);
+}
+input.stockwerk-eigen::placeholder { color: var(--leise); font-weight: 600; }
+input.stockwerk-eigen:focus { border-color: var(--fokus); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--fokus) 25%, transparent); }

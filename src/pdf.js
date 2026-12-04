@@ -1,7 +1,7 @@
 // Erzeugt das Ergebnis-PDF direkt im Browser, ohne zusätzliche Bibliothek (A4, Helvetica).
 // Bewusst klein gehalten: Text, Linien und Rechtecke reichen für Grundriss und Aufstellung.
 import { anzahlSchleifen, knappInfo, formatM2, exakterWertFallsGerundet, MAX_FLAECHE_PRO_SCHLEIFE, KNAPPZONE } from './regel.js';
-import { effektiveLagen, masse } from './anordnung.js';
+import { effektiveLagen, masse, farbeVon, aufhellen, beschriftungen } from './anordnung.js';
 
 const A4_B = 595.28, A4_H = 841.89, RAND = 50;
 
@@ -92,60 +92,93 @@ export function pdfDateiname() {
   return `Heizschleifen-Schaetzung_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.pdf`;
 }
 
-export function erstellePdf({ eingaben, teilflaechen, gesamt }) {
+// geschosse: [{ name, idx: [Indizes in eingaben], flaeche, n, knapp }] – bei einem Stockwerk optional
+export function erstellePdf({ eingaben, teilflaechen, gesamt, geschosse }) {
   const doc = new Dokument();
-  const n = anzahlSchleifen(gesamt);
-  const knapp = knappInfo(gesamt);
-  const exakt = exakterWertFallsGerundet(gesamt);
+  const mehrere = (geschosse?.length ?? 0) > 1;
+  const gruppen = mehrere ? geschosse : [{ name: '', idx: eingaben.map((_, i) => i), flaeche: gesamt }];
+  const n = mehrere ? geschosse.reduce((a, g) => a + g.n, 0) : anzahlSchleifen(gesamt);
+  const exakt = mehrere ? null : exakterWertFallsGerundet(gesamt);
   const innen = A4_B - 2 * RAND;
+  const UNTEN = A4_H - RAND; // ab hier neue Seite
   const datum = new Date().toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: 'numeric' });
   const fmt = (v) => v.toLocaleString('de-CH', { maximumFractionDigits: 2 });
+  const schleifen = (k) => `${k} ${k === 1 ? 'Heizschleife' : 'Heizschleifen'}`;
+  let y;
+  const platz = (hoehe) => { if (y + hoehe > UNTEN) { doc.neueSeite(); y = RAND + 20; } };
 
   // Kopf
   doc.text(RAND, RAND + 10, 'Haustechnik Muster AG', { groesse: 12, fett: true });
   doc.text(A4_B - RAND, RAND + 10, datum, { groesse: 11, farbe: '#5b5e64', rechts: true });
   doc.linie(RAND, RAND + 20, A4_B - RAND, RAND + 20, { rand: '#c4352a', staerke: 2.5 });
-  let y = RAND + 56;
+  y = RAND + 56;
   doc.text(RAND, y, 'Schätzung Fussbodenheizung', { groesse: 22, fett: true });
   y += 42;
-  doc.text(RAND, y, `${n} ${n === 1 ? 'Heizschleife' : 'Heizschleifen'}`, { groesse: 30, fett: true, farbe: '#c4352a' });
+  doc.text(RAND, y, schleifen(n), { groesse: 30, fett: true, farbe: '#c4352a' });
   y += 22;
-  doc.text(RAND, y, `für insgesamt ${formatM2(gesamt)} m²${exakt ? ` (genau ${exakt} m²)` : ''}. Bis ${n * MAX_FLAECHE_PRO_SCHLEIFE} m² reichen ${n} ${n === 1 ? 'Schleife' : 'Schleifen'}.`, { groesse: 12 });
-  y += 18;
-
-  if (knapp) {
-    const text = `Knappes Ergebnis: Die Fläche liegt in der Knappzone um ${knapp.grenze} m² (${formatM2(knapp.grenze - KNAPPZONE)} bis ${formatM2(knapp.grenze + KNAPPZONE)} m²). Schon kleine Messabweichungen können die Anzahl Schleifen ändern. Bitte Abmessungen vor Ort prüfen.`;
-    const hoehe = 14 + Math.ceil(textBreite(text, 10.5) / (innen - 20)) * 14.7;
-    doc.rechteck(RAND, y, innen, hoehe, { fuellung: '#fff3d6' });
-    doc.absatz(RAND + 10, y + 16, text, innen - 20, { groesse: 10.5, farbe: '#7a4f00' });
-    y += hoehe + 14;
+  if (mehrere) {
+    doc.text(RAND, y, `für insgesamt ${formatM2(gesamt)} m² auf ${geschosse.length} Stockwerken (jedes Stockwerk mit eigenen Heizschleifen):`, { groesse: 12 });
+    y += 20;
+    geschosse.forEach((g) => {
+      doc.text(RAND + 10, y, g.name, { groesse: 11, fett: true });
+      doc.text(RAND + 250, y, `${formatM2(g.flaeche)} m²`, { groesse: 11, rechts: true });
+      doc.text(RAND + 270, y, `${schleifen(g.n)}${g.knapp ? '  (knapp)' : ''}`, { groesse: 11 });
+      y += 16;
+    });
+    y += 2;
+  } else {
+    doc.text(RAND, y, `für insgesamt ${formatM2(gesamt)} m²${exakt ? ` (genau ${exakt} m²)` : ''}. Bis ${n * MAX_FLAECHE_PRO_SCHLEIFE} m² reichen ${n} ${n === 1 ? 'Schleife' : 'Schleifen'}.`, { groesse: 12 });
+    y += 18;
   }
 
-  // Grundriss
-  y += 8;
-  doc.text(RAND, y, 'Grundriss (massstäblich)', { groesse: 12, fett: true });
-  y += 12;
-  const lagen = effektiveLagen(eingaben);
-  const ext = eingaben.map((t, i) => { const d = masse(t, lagen[i]); return { x2: lagen[i].x + d.w, y2: lagen[i].y + d.h }; });
-  const weltB = Math.max(...ext.map((e) => e.x2), 1);
-  const weltH = Math.max(...ext.map((e) => e.y2), 1);
-  const maxH = 300;
-  const s = Math.min(40, innen / weltB, maxH / weltH);
-  eingaben.forEach((t, i) => {
-    const d = masse(t, lagen[i]);
-    const x = RAND + lagen[i].x * s, yy = y + lagen[i].y * s, w = d.w * s, h = d.h * s;
-    doc.rechteck(x, yy, w, h, { fuellung: '#f7dcd8', rand: '#1b1d21', staerke: 1.2 });
-    const passt = w > 60 && h > 26;
-    const tx = passt ? x + 5 : x, ty = passt ? yy + 13 : yy + h + 11;
-    doc.text(tx, ty, t.raum, { groesse: 9, fett: true });
-    doc.text(tx, ty + 11, `${fmt(t.laenge)} × ${fmt(t.breite)} m`, { groesse: 8.5, farbe: '#5b5e64' });
+  // Knappe Ergebnisse
+  const knappe = mehrere ? geschosse.filter((g) => g.knapp).map((g) => ({ name: g.name, k: g.knapp })) : (knappInfo(gesamt) ? [{ name: '', k: knappInfo(gesamt) }] : []);
+  knappe.forEach(({ name, k }) => {
+    const text = `${name ? `${name}: ` : ''}Knappes Ergebnis. Die Fläche liegt in der Knappzone um ${k.grenze} m² (${formatM2(k.grenze - KNAPPZONE)} bis ${formatM2(k.grenze + KNAPPZONE)} m²). Schon kleine Messabweichungen können die Anzahl Schleifen ändern. Bitte Abmessungen vor Ort prüfen.`;
+    const hoehe = 14 + Math.ceil(textBreite(text, 10.5) / (innen - 20)) * 14.7;
+    platz(hoehe + 10);
+    doc.rechteck(RAND, y, innen, hoehe, { fuellung: '#fff3d6' });
+    doc.absatz(RAND + 10, y + 16, text, innen - 20, { groesse: 10.5, farbe: '#7a4f00' });
+    y += hoehe + 10;
   });
-  y += weltH * s + 34;
-  doc.linie(RAND, y, RAND + s, y, { staerke: 2.5 });
-  doc.text(RAND + s + 6, y + 3, '1 m', { groesse: 9, farbe: '#5b5e64' });
-  y += 30;
+  y += 4;
 
-  // Aufstellung
+  // Grundriss je Stockwerk
+  gruppen.forEach((g) => {
+    const teile = g.idx.map((i) => eingaben[i]);
+    const lagen = effektiveLagen(teile);
+    const ext = teile.map((t, i) => { const d = masse(t, lagen[i]); return { x2: lagen[i].x + d.w, y2: lagen[i].y + d.h }; });
+    const weltB = Math.max(...ext.map((e) => e.x2), 1);
+    const weltH = Math.max(...ext.map((e) => e.y2), 1);
+    const s = Math.min(40, innen / weltB, (mehrere ? 230 : 300) / weltH);
+    platz(weltH * s + 90);
+    y += 8;
+    doc.text(RAND, y, mehrere ? `${g.name} · Grundriss (massstäblich)` : 'Grundriss (massstäblich)', { groesse: 12, fett: true });
+    y += 12;
+    const rechtecke = teile.map((t, i) => {
+      const d = masse(t, lagen[i]);
+      return { x: lagen[i].x * s, y: lagen[i].y * s, w: d.w * s, h: d.h * s };
+    });
+    rechtecke.forEach((r, i) => {
+      doc.rechteck(RAND + r.x, y + r.y, r.w, r.h, { fuellung: aufhellen(farbeVon(teile[i], g.idx[i])), rand: '#1b1d21', staerke: 1.2 });
+    });
+    const labels = beschriftungen(rechtecke, teile.map((t) => Math.max(
+      textBreite(t.raum, 9, true), textBreite(`${fmt(t.laenge)} × ${fmt(t.breite)} m`, 8.5),
+    )), 24);
+    let unten = Math.max(...rechtecke.map((r) => r.y + r.h));
+    teile.forEach((t, i) => {
+      const b = labels[i];
+      doc.text(RAND + b.x + 3, y + b.y + 10, t.raum, { groesse: 9, fett: true });
+      doc.text(RAND + b.x + 3, y + b.y + 21, `${fmt(t.laenge)} × ${fmt(t.breite)} m`, { groesse: 8.5, farbe: '#5b5e64' });
+      unten = Math.max(unten, b.y + 24);
+    });
+    y += unten + 24;
+    doc.linie(RAND, y, RAND + s, y, { staerke: 2.5 });
+    doc.text(RAND + s + 6, y + 3, '1 m', { groesse: 9, farbe: '#5b5e64' });
+    y += 26;
+  });
+
+  // Aufstellung, bei mehreren Stockwerken gruppiert mit Zwischensumme
   const spalteMass = A4_B - RAND - 120, spalteFl = A4_B - RAND;
   const kopfzeile = () => {
     doc.text(RAND, y, 'Raum / Teilbereich', { groesse: 10, fett: true, farbe: '#5b5e64' });
@@ -153,14 +186,30 @@ export function erstellePdf({ eingaben, teilflaechen, gesamt }) {
     doc.text(spalteFl, y, 'Fläche', { groesse: 10, fett: true, farbe: '#5b5e64', rechts: true });
     y += 8; doc.linie(RAND, y, A4_B - RAND, y, { rand: '#d9d7d2' }); y += 16;
   };
+  platz(80);
+  y += 4;
   kopfzeile();
-  eingaben.forEach((e, i) => {
-    if (y > A4_H - RAND - 80) { doc.neueSeite(); y = RAND + 20; kopfzeile(); }
-    doc.text(RAND, y, e.raum, { groesse: 11 });
-    doc.text(spalteMass, y, `${fmt(e.laenge)} m × ${fmt(e.breite)} m`, { groesse: 11, rechts: true });
-    doc.text(spalteFl, y, `${formatM2(teilflaechen[i])} m²`, { groesse: 11, rechts: true });
-    y += 8; doc.linie(RAND, y, A4_B - RAND, y, { rand: '#e6e4df', staerke: 0.6 }); y += 16;
+  gruppen.forEach((g) => {
+    if (mehrere) {
+      if (y > UNTEN - 60) { doc.neueSeite(); y = RAND + 20; kopfzeile(); }
+      doc.text(RAND, y, g.name, { groesse: 11, fett: true, farbe: '#c4352a' });
+      y += 18;
+    }
+    g.idx.forEach((i) => {
+      if (y > UNTEN - 40) { doc.neueSeite(); y = RAND + 20; kopfzeile(); }
+      const e = eingaben[i];
+      doc.text(RAND + (mehrere ? 10 : 0), y, e.raum, { groesse: 11 });
+      doc.text(spalteMass, y, `${fmt(e.laenge)} m × ${fmt(e.breite)} m`, { groesse: 11, rechts: true });
+      doc.text(spalteFl, y, `${formatM2(teilflaechen[i])} m²`, { groesse: 11, rechts: true });
+      y += 8; doc.linie(RAND, y, A4_B - RAND, y, { rand: '#e6e4df', staerke: 0.6 }); y += 16;
+    });
+    if (mehrere) {
+      doc.text(RAND + 10, y, `Summe ${g.name} · ${schleifen(g.n)}`, { groesse: 11, fett: true });
+      doc.text(spalteFl, y, `${formatM2(g.flaeche)} m²`, { groesse: 11, fett: true, rechts: true });
+      y += 22;
+    }
   });
+  platz(60);
   doc.linie(RAND, y - 10, A4_B - RAND, y - 10, { staerke: 1.5 });
   y += 4;
   doc.text(RAND, y, 'Gesamtfläche', { groesse: 11, fett: true });
@@ -170,8 +219,8 @@ export function erstellePdf({ eingaben, teilflaechen, gesamt }) {
   doc.text(spalteFl, y, String(n), { groesse: 11, fett: true, rechts: true });
   y += 30;
 
-  if (y > A4_H - RAND - 40) { doc.neueSeite(); y = RAND + 20; }
-  doc.absatz(RAND, y, `Regel: Eine Heizschleife deckt höchstens ${MAX_FLAECHE_PRO_SCHLEIFE} m². Massgeblich ist die Summe aller Teilflächen; die Anzahl wird aufgerundet. Unverbindliche Schätzung aus dem Online-Schätztool, die genaue Planung erfolgt vor Ort.`, innen, { groesse: 9.5, farbe: '#5b5e64' });
+  platz(50);
+  doc.absatz(RAND, y, `Regel: Eine Heizschleife deckt höchstens ${MAX_FLAECHE_PRO_SCHLEIFE} m². Massgeblich ist die Summe der Teilflächen; die Anzahl wird aufgerundet.${mehrere ? ' Das gilt für jedes Stockwerk einzeln, die Gesamtzahl ist die Summe der Stockwerke.' : ''} Unverbindliche Schätzung aus dem Online-Schätztool, die genaue Planung erfolgt vor Ort.`, innen, { groesse: 9.5, farbe: '#5b5e64' });
 
   return doc.alsBlob();
 }

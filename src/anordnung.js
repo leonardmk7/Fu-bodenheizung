@@ -54,21 +54,76 @@ function ueberlappung(a, b) {
 
 // Neue Position beim Ziehen: an Kanten der anderen Räume einrasten, im sichtbaren Bereich bleiben.
 // Unter den möglichen Einrast-Positionen gewinnt die nächste, die keinen anderen Raum überdeckt.
-export function einrasten({ x, y }, { w, h }, andere, breite) {
-  const kantenX = [0, breite, ...andere.flatMap((o) => [o.x, o.x + o.w])];
-  const kantenY = [0, ...andere.flatMap((o) => [o.y, o.y + o.h])];
-  const begrenzen = (nx, ny) => ({
-    x: Math.round(Math.min(Math.max(0, nx), Math.max(0, breite - w)) * 1000) / 1000,
-    y: Math.round(Math.max(0, ny) * 1000) / 1000,
-  });
+export function einrasten({ x, y }, { w, h }, andere) {
+  // Keine Grenzen: Räume dürfen auch links, oben und rechts über den bisherigen Plan hinaus.
+  // Danach richtet normalisieren() den ganzen Plan wieder an 0/0 aus.
+  const kantenX = andere.flatMap((o) => [o.x, o.x + o.w]);
+  const kantenY = andere.flatMap((o) => [o.y, o.y + o.h]);
+  const runden = (v) => Math.round(v * 1000) / 1000;
   let best = null;
   for (const cx of kandidaten(x, w, kantenX)) {
     for (const cy of kandidaten(y, h, kantenY)) {
-      const pos = begrenzen(cx.wert, cy.wert);
+      const pos = { x: runden(cx.wert), y: runden(cy.wert) };
       const deckt = andere.some((o) => ueberlappung({ ...pos, w, h }, o) > 0);
       const punkte = (deckt ? 100 : 0) + cx.d + cy.d;
       if (!best || punkte < best.punkte) best = { punkte, pos };
     }
   }
   return best.pos;
+}
+
+// Ganzen Plan so verschieben, dass der Raum ganz links bei x = 0 und der oberste bei y = 0 liegt.
+// lagen: { id: lage }
+export function normalisieren(lagen) {
+  const werte = Object.values(lagen);
+  if (!werte.length) return lagen;
+  const minX = Math.min(...werte.map((l) => l.x));
+  const minY = Math.min(...werte.map((l) => l.y));
+  const r = (v) => Math.round(v * 1000) / 1000;
+  return Object.fromEntries(Object.entries(lagen).map(([id, l]) => [id, { ...l, x: r(l.x - minX), y: r(l.y - minY) }]));
+}
+
+// Raumfarben: gut unterscheidbar, im Grundriss als helle Füllung (Deckkraft 30 %) gezeigt
+export const FARBEN = [
+  { name: 'Rot', wert: '#d9483b' },
+  { name: 'Blau', wert: '#2f7ed8' },
+  { name: 'Grün', wert: '#3a9a4a' },
+  { name: 'Gelb', wert: '#e0a91b' },
+  { name: 'Violett', wert: '#8e5cc4' },
+  { name: 'Türkis', wert: '#1f9d97' },
+  { name: 'Orange', wert: '#ee7d22' },
+  { name: 'Rosa', wert: '#d6578a' },
+];
+export const farbeVon = (teil, index) => teil.farbe ?? FARBEN[index % FARBEN.length].wert;
+export function naechsteFarbe(benutzt) {
+  return (FARBEN.find((f) => !benutzt.includes(f.wert)) ?? FARBEN[benutzt.length % FARBEN.length]).wert;
+}
+// Farbe auf Weiss aufhellen (für das PDF, das keine Transparenz kennt)
+export function aufhellen(hex, anteil = 0.3) {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  return '#' + c.map((v) => Math.round(255 - (255 - v) * anteil).toString(16).padStart(2, '0')).join('');
+}
+
+// Beschriftung so platzieren, dass sie keinen anderen Raum und keine andere Beschriftung verdeckt:
+// innen, wenn sie passt, sonst unter, über, rechts oder links vom Raum. Alles in Pixeln.
+export function beschriftungen(rechtecke, textBreite, zeilenHoehe = 36) {
+  const belegt = [];
+  return rechtecke.map((r, i) => {
+    const w = textBreite[i] + 8, h = zeilenHoehe;
+    if (w + 8 <= r.w && h + 6 <= r.h) return { x: r.x + 6, y: r.y + 4, innen: true };
+    const andere = rechtecke.filter((_, j) => j !== i);
+    const kandidaten = [
+      { x: r.x, y: r.y + r.h + 2 }, { x: r.x, y: r.y - h - 2 },
+      { x: r.x + r.w + 4, y: r.y }, { x: r.x - w - 4, y: r.y },
+      { x: r.x + r.w - w, y: r.y + r.h + 2 }, { x: r.x + r.w - w, y: r.y - h - 2 },
+    ];
+    const pruefen = (k) => {
+      const b = { ...k, w, h };
+      return b.x >= 0 && b.y >= 0 && ![...andere, ...belegt].some((o) =>
+        Math.min(b.x + b.w, o.x + o.w) - Math.max(b.x, o.x) > 0.5 && Math.min(b.y + b.h, o.y + o.h) - Math.max(b.y, o.y) > 0.5);
+    };
+    const wahl = kandidaten.find(pruefen) ?? kandidaten[0];
+    belegt.push({ ...wahl, w, h });
+    return { ...wahl, innen: false };
+  });
 }
