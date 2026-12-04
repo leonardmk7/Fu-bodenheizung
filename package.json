@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node src/regel.test.js"
+    "test": "node src/regel.test.js && node src/api.test.js",
+    "test:api": "node src/api.test.js"
   },
   "author": "",
   "license": "ISC",

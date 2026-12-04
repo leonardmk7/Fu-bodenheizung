@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { berechneFlaeche, STANDARD_KONFIG } from './api.js';
+import { berechneFlaeche, STANDARD_KONFIG, API_URL } from './api.js';
 import {
   anzahlSchleifen, knappInfo, formatM2, exakterWertFallsGerundet, pruefeMass,
   MAX_FLAECHE_PRO_SCHLEIFE, KNAPPZONE,
 } from './regel.js';
+import Grundriss from './Grundriss.jsx';
+import { erstellePdf, pdfDateiname } from './pdf.js';
 
-const SCHRITTE = ['Räume erfassen', 'Ergebnis', 'Offertanfrage'];
+const SCHRITTE = ['Räume erfassen', 'Ergebnis'];
 const RAUM_VORSCHLAEGE = ['Wohnzimmer', 'Flur', 'Essbereich', 'Küche', 'Bad', 'Schlafzimmer'];
 
 // Testmodus: Pflichtfälle aus dem Fallsteckbrief per Klick laden (für Demo und Evaluation)
@@ -22,11 +24,10 @@ const TESTFAELLE = [
 ];
 
 let naechsteId = 1;
-const neueZeile = (raum = '', laenge = '', breite = '') => ({
-  id: naechsteId++, raum, laenge, breite, eigen: !!raum && !RAUM_VORSCHLAEGE.includes(raum),
+const neueZeile = (raum = '', laenge = '', breite = '', lage = null) => ({
+  id: naechsteId++, raum, laenge, breite, lage, eigen: !!raum && !RAUM_VORSCHLAEGE.includes(raum),
 });
 const ANDERE = '__andere';
-const BETRIEB_EMAIL = 'offerte@haustechnik-muster.ch';
 const ausTestfall = (f) => f.zeilen.map(([r, l, b]) => neueZeile(r, l, b));
 
 function laden(key, fallback) {
@@ -40,7 +41,7 @@ export default function App() {
   const [schritt, setSchritt] = useState(0);
   const [zeilen, setZeilen] = useState(() => {
     const gespeichert = laden('hs-zeilen', null);
-    if (Array.isArray(gespeichert) && gespeichert.length) return gespeichert.map((z) => neueZeile(z.raum, z.laenge, z.breite));
+    if (Array.isArray(gespeichert) && gespeichert.length) return gespeichert.map((z) => neueZeile(z.raum, z.laenge, z.breite, z.lage ?? null));
     return [neueZeile('Wohnzimmer'), neueZeile('Flur')];
   });
   const [beruehrt, setBeruehrt] = useState({});
@@ -49,20 +50,24 @@ export default function App() {
   const [apiFehler, setApiFehler] = useState(null);
   const [ergebnis, setErgebnis] = useState(null);
   const [entfernt, setEntfernt] = useState(null);
-  const [konfig, setKonfig] = useState(() => ({ ...STANDARD_KONFIG, ...laden('hs-konfig', {}) }));
+  const [konfig, setKonfig] = useState(() => {
+    const { url } = laden('hs-konfig', {});
+    const k = { ...STANDARD_KONFIG, ...(url ? { url } : {}) };
+    if (!k.url || k.url === 'http://localhost:8080/api/flaeche') k.url = API_URL;
+    return k;
+  });
   const [testmodus, setTestmodus] = useState(false);
-  const [kontakt, setKontakt] = useState(() => laden('hs-kontakt', { name: '', email: '', telefon: '', nachricht: '' }));
-  const [phase, setPhase] = useState('vorschau'); // Offertanfrage: vorschau → kontakt → fertig
-  const [verstanden, setVerstanden] = useState(() => laden('hs-verstanden', false) === true);
-  const [verstandenFehler, setVerstandenFehler] = useState(false);
   const fokusNach = useRef(null);
   const ueberschrift = useRef(null);
+  const ersterRender = useRef(true);
 
-  useEffect(() => speichern('hs-zeilen', zeilen.map(({ raum, laenge, breite }) => ({ raum, laenge, breite }))), [zeilen]);
+  useEffect(() => speichern('hs-zeilen', zeilen.map(({ raum, laenge, breite, lage }) => ({ raum, laenge, breite, lage }))), [zeilen]);
   useEffect(() => speichern('hs-konfig', konfig), [konfig]);
-  useEffect(() => speichern('hs-kontakt', kontakt), [kontakt]);
-  useEffect(() => speichern('hs-verstanden', verstanden), [verstanden]);
-  useEffect(() => { ueberschrift.current?.focus(); }, [schritt, phase]);
+  useEffect(() => {
+    if (ersterRender.current) { ersterRender.current = false; return; }
+    ueberschrift.current?.focus();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [schritt]);
   useEffect(() => {
     if (fokusNach.current) { document.getElementById(fokusNach.current)?.focus(); fokusNach.current = null; }
   });
@@ -78,10 +83,18 @@ export default function App() {
   }));
   const allesGueltig = pruefung.every((p) => !p.laenge.fehler && !p.breite.fehler);
   const zeigeFehler = (id, feld) => alleZeigen || beruehrt[`${id}-${feld}`];
+  const teile = zeilen.map((z, i) => ({
+    id: z.id, raum: z.raum.trim() || `Teilfläche ${i + 1}`,
+    laenge: pruefung[i].laenge.wert, breite: pruefung[i].breite.wert, lage: z.lage,
+  }));
 
   function aendern(id, feld, wert) {
     setZeilen((zs) => zs.map((z) => (z.id === id ? { ...z, [feld]: wert } : z)));
     setApiFehler(null);
+  }
+  // lagen: { [id]: lage } oder null = alles wieder automatisch anordnen
+  function lagenSetzen(lagen) {
+    setZeilen((zs) => zs.map((z) => ({ ...z, lage: lagen ? (lagen[z.id] ?? z.lage) : null })));
   }
   function hinzufuegen() {
     const z = neueZeile();
@@ -102,23 +115,14 @@ export default function App() {
   async function berechnen(e) {
     e?.preventDefault();
     setAlleZeigen(true);
-    if (!verstanden) {
-      setVerstandenFehler(true);
-      fokusNach.current = 'verstanden';
-      setZeilen((zs) => [...zs]);
-      return;
-    }
     if (!allesGueltig) {
+      setSchritt(0);
       const i = pruefung.findIndex((p) => p.laenge.fehler || p.breite.fehler);
       fokusNach.current = `${pruefung[i].laenge.fehler ? 'laenge' : 'breite'}-${zeilen[i].id}`;
       setZeilen((zs) => [...zs]);
       return;
     }
-    const eingaben = zeilen.map((z, i) => ({
-      raum: z.raum.trim() || `Teilfläche ${i + 1}`,
-      laenge: pruefung[i].laenge.wert,
-      breite: pruefung[i].breite.wert,
-    }));
+    const eingaben = teile.map(({ id, raum, laenge, breite }) => ({ id, raum, laenge, breite }));
     setLaedt(true);
     setApiFehler(null);
     try {
@@ -126,60 +130,61 @@ export default function App() {
       setErgebnis({ eingaben, ...antwort });
       setSchritt(1);
     } catch (err) {
+      setSchritt(0);
       setApiFehler(err.art || 'nicht-erreichbar');
     } finally {
       setLaedt(false);
     }
   }
 
-  function neueSchaetzung() {
-    setZeilen([neueZeile('Wohnzimmer'), neueZeile('Flur')]);
-    setBeruehrt({}); setAlleZeigen(false); setErgebnis(null); setPhase('vorschau'); setSchritt(0);
+  function zuSchritt(i) {
+    if (i === schritt || laedt) return;
+    if (i === 0) setSchritt(0);
+    else berechnen(); // Ergebnis immer aus den aktuellen Eingaben
   }
   function testfallLaden(f) {
-    setZeilen(ausTestfall(f)); setBeruehrt({}); setAlleZeigen(false); setApiFehler(null); setSchritt(0); setPhase('vorschau');
+    setZeilen(ausTestfall(f)); setBeruehrt({}); setAlleZeigen(false); setApiFehler(null); setSchritt(0);
   }
 
   return (
     <div className="app">
       <header className="kopf">
         <div className="kopf-innen">
-          <p className="marke">Haustechnik Muster AG · Vorab-Schätzung</p>
-          <h1>Wie viele Heizschleifen braucht Ihre Fussbodenheizung?</h1>
-          <p className="kopf-text">Abmessungen eingeben, Ergebnis verstehen, Offerte anfragen. Dauert etwa 3 Minuten.</p>
+          <a className="logo" href="#" onClick={(e) => { e.preventDefault(); zuSchritt(0); }}>
+            <Logo />
+            <span className="logo-text">
+              <strong>Haustechnik Muster AG</strong>
+              <span>Heizschleifen-Schätzer</span>
+            </span>
+          </a>
+          <nav className="schritte" aria-label="Schritte">
+            <ol>
+              {SCHRITTE.map((s, i) => (
+                <li key={s}>
+                  <button type="button" className={i === schritt ? 'aktiv' : i < schritt ? 'erledigt' : ''}
+                    aria-current={i === schritt ? 'step' : undefined} onClick={() => zuSchritt(i)}>
+                    <span className="nr" aria-hidden="true">{i < schritt ? '✓' : i + 1}</span>
+                    <span>{s}</span>
+                  </button>
+                </li>
+              ))}
+            </ol>
+          </nav>
         </div>
       </header>
-
-      <nav className="schritte" aria-label="Fortschritt">
-        <ol>
-          {SCHRITTE.map((s, i) => (
-            <li key={s} className={i === schritt ? 'aktiv' : i < schritt ? 'erledigt' : ''} aria-current={i === schritt ? 'step' : undefined}>
-              <span className="nr" aria-hidden="true">{i < schritt ? '✓' : i + 1}</span>
-              <span>{s}</span>
-            </li>
-          ))}
-        </ol>
-      </nav>
 
       <main className="inhalt">
         {schritt === 0 && (
           <Erfassen
-            zeilen={zeilen} pruefung={pruefung} zeigeFehler={zeigeFehler} laedt={laedt} apiFehler={apiFehler}
+            zeilen={zeilen} teile={teile} pruefung={pruefung} zeigeFehler={zeigeFehler} laedt={laedt} apiFehler={apiFehler}
             onAendern={aendern} onBlur={(k) => setBeruehrt((b) => ({ ...b, [k]: true }))}
-            onHinzufuegen={hinzufuegen} onEntfernen={entfernen} onBerechnen={berechnen}
+            onHinzufuegen={hinzufuegen} onEntfernen={entfernen} onBerechnen={berechnen} onLagen={lagenSetzen}
             ueberschrift={ueberschrift}
-            verstanden={verstanden} verstandenFehler={verstandenFehler}
-            onVerstanden={(v) => { setVerstanden(v); if (v) setVerstandenFehler(false); }}
           />
         )}
         {schritt === 1 && ergebnis && (
-          <Ergebnis ergebnis={ergebnis} ueberschrift={ueberschrift}
-            onZurueck={() => setSchritt(0)} onWeiter={() => { setPhase('vorschau'); setSchritt(2); }} />
-        )}
-        {schritt === 2 && ergebnis && (
-          <Offertanfrage ergebnis={ergebnis} kontakt={kontakt} setKontakt={setKontakt} phase={phase} setPhase={setPhase}
-            onZurueck={() => setSchritt(1)} onNeu={neueSchaetzung}
-            ueberschrift={ueberschrift} />
+          <Ergebnis ergebnis={ergebnis} teile={teile} onLagen={lagenSetzen} ueberschrift={ueberschrift}
+            onZurueck={() => setSchritt(0)} />
         )}
       </main>
 
@@ -197,21 +202,14 @@ export default function App() {
         </button>
         {testmodus && (
           <section className="testmodus" aria-label="Testmodus">
-            <p className="klein">Für Demo und Usability-Tests: Pflichtfälle laden und API-Verhalten steuern.</p>
+            <p className="klein">Für Demo und Usability-Tests: Pflichtfälle laden. API-Fehler testen: <code>docker stop mathapi</code>.</p>
             <div className="chips">
               {TESTFAELLE.map((f) => <button type="button" key={f.name} className="chip" onClick={() => testfallLaden(f)}>{f.name}</button>)}
             </div>
-            <label className="schalter">
-              <input type="checkbox" checked={konfig.fehlerSimulieren}
-                onChange={(e) => setKonfig((k) => ({ ...k, fehlerSimulieren: e.target.checked }))} />
-              API-Fehler simulieren (nur Demo-API)
-            </label>
             <div className="api-wahl">
-              <label><input type="radio" name="modus" checked={konfig.modus === 'demo'} onChange={() => setKonfig((k) => ({ ...k, modus: 'demo' }))} /> Demo-API (simuliert)</label>
-              <label><input type="radio" name="modus" checked={konfig.modus === 'live'} onChange={() => setKonfig((k) => ({ ...k, modus: 'live' }))} /> Echte REST-API</label>
               <label className="feld">
                 <span>API-URL</span>
-                <input type="url" value={konfig.url} onChange={(e) => setKonfig((k) => ({ ...k, url: e.target.value }))} />
+                <input type="text" value={konfig.url} onChange={(e) => setKonfig((k) => ({ ...k, url: e.target.value }))} />
               </label>
             </div>
           </section>
@@ -221,32 +219,51 @@ export default function App() {
   );
 }
 
-function Erfassen({ zeilen, pruefung, zeigeFehler, laedt, apiFehler, onAendern, onBlur, onHinzufuegen, onEntfernen, onBerechnen, ueberschrift, verstanden, verstandenFehler, onVerstanden }) {
+function Logo() {
+  return (
+    <svg className="logo-zeichen" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+      <rect width="40" height="40" rx="9" />
+      <path d="M10 11 H30 V17 H10 V23 H30 V29 H14" />
+    </svg>
+  );
+}
+
+function Erfassen({ zeilen, teile, pruefung, zeigeFehler, laedt, apiFehler, onAendern, onBlur, onHinzufuegen, onEntfernen, onBerechnen, onLagen, ueberschrift }) {
   const fehlerZahl = pruefung.filter((p, i) => (p.laenge.fehler && zeigeFehler(zeilen[i].id, 'laenge')) || (p.breite.fehler && zeigeFehler(zeilen[i].id, 'breite'))).length;
   return (
     <form onSubmit={onBerechnen} noValidate>
-      <h2 tabIndex={-1} ref={ueberschrift}>Räume und Teilbereiche erfassen</h2>
-      <p className="lead">Geben Sie für jeden Raum Länge und Breite in Metern ein (je 0.25 bis 20 m). Ist ein Raum nicht rechteckig, teilen Sie ihn in Rechtecke auf.</p>
+      <h1 tabIndex={-1} ref={ueberschrift}>Wie viele Heizschleifen braucht Ihre Fussbodenheizung?</h1>
+      <p className="lead">Räume eingeben, Ergebnis ansehen, als PDF sichern. Dauert etwa 3 Minuten.</p>
 
-      <div className={`definition${verstandenFehler ? ' ungueltig' : ''}`}>
+      <div className="definition">
         <h3>Was ist eine Heizschleife?</h3>
         <p>Eine Heizschleife ist ein Rohr, das in Schlaufen im Boden verlegt wird. Warmes Wasser fliesst hindurch und wärmt den Boden darüber. Eine Heizschleife kann höchstens 12 m² Boden beheizen. Für grössere Flächen braucht es mehrere Heizschleifen.</p>
-        <label className="schalter bestaetigen">
-          <input id="verstanden" type="checkbox" checked={verstanden} onChange={(e) => onVerstanden(e.target.checked)}
-            aria-describedby={verstandenFehler ? 'verstanden-f' : undefined} />
-          Ich habe die Erklärung gelesen.
-        </label>
-        {verstandenFehler && <p className="feldfehler" id="verstanden-f">Bitte bestätigen Sie zuerst, dass Sie die Erklärung gelesen haben.</p>}
       </div>
 
-      <details className="hilfe">
-        <summary>Wie erfasse ich einen L-förmigen Raum?</summary>
-        <ol>
-          <li>Teilen Sie den Raum gedanklich in zwei Rechtecke auf.</li>
-          <li>Messen Sie bei jedem Rechteck Länge und Breite.</li>
-          <li>Erfassen Sie jedes Rechteck als eigene Zeile. Für einen Teilbereich wählen Sie «Andere Bezeichnung eingeben» und tippen z. B. «Wohnzimmer Essecke».</li>
-        </ol>
-        <p>Die Flächen werden zusammengezählt. Komma oder Punkt sind beide möglich (4,5 oder 4.5).</p>
+      <h2>Räume und Teilbereiche erfassen</h2>
+      <p className="lead">Geben Sie für jeden Raum Länge und Breite in Metern ein (je 0.25 bis 20 m). Ist ein Raum nicht rechteckig, teilen Sie ihn in Rechtecke auf.</p>
+
+      <details className="hilfe aufklapp">
+        <summary>
+          <span className="hilfe-icon" aria-hidden="true">?</span>
+          <span className="hilfe-titel">Mein Raum ist L-förmig – wie gebe ich ihn ein?</span>
+          <span className="hilfe-hinweis" aria-hidden="true"><span className="zu">Anleitung anzeigen</span><span className="auf">Schliessen</span> <span className="pfeil">▾</span></span>
+        </summary>
+        <div className="hilfe-inhalt">
+          <svg viewBox="0 0 170 120" width="170" height="120" className="l-bild" aria-hidden="true">
+            <path d="M5 5 H105 V60 H165 V115 H5 Z" className="l-raum" />
+            <line x1="5" y1="60" x2="105" y2="60" className="l-schnitt" />
+            <text x="55" y="38" textAnchor="middle">A</text>
+            <text x="85" y="93" textAnchor="middle">B</text>
+          </svg>
+          <ol>
+            <li>Teilen Sie den Raum gedanklich in zwei Rechtecke auf (im Bild A und B).</li>
+            <li>Messen Sie bei jedem Rechteck Länge und Breite.</li>
+            <li>Erfassen Sie jedes Rechteck als eigene Zeile, z. B. «Wohnzimmer» und über «Andere Bezeichnung eingeben …» «Wohnzimmer Essecke».</li>
+            <li>Im Grundriss unten können Sie die beiden Rechtecke zum L zusammenschieben.</li>
+          </ol>
+          <p className="klein leise">Die Flächen werden zusammengezählt. Komma oder Punkt sind beide möglich (4,5 oder 4.5).</p>
+        </div>
       </details>
 
       {fehlerZahl > 0 && (
@@ -293,11 +310,7 @@ function Erfassen({ zeilen, pruefung, zeigeFehler, laedt, apiFehler, onAendern, 
 
       <button type="button" className="sekundaer" onClick={onHinzufuegen}>+ Weitere Teilfläche</button>
 
-      <Grundriss teile={zeilen.map((z, i) => ({
-        raum: z.raum.trim() || `Teilfläche ${i + 1}`,
-        laenge: pruefung[i].laenge.wert,
-        breite: pruefung[i].breite.wert,
-      }))} />
+      <Grundriss teile={teile} onLagen={onLagen} />
 
       {apiFehler && (
         <div className="meldung fehler" role="alert">
@@ -306,7 +319,9 @@ function Erfassen({ zeilen, pruefung, zeigeFehler, laedt, apiFehler, onAendern, 
             ? 'Der Berechnungsdienst hat nicht rechtzeitig geantwortet.'
             : apiFehler === 'antwort-ungueltig'
               ? 'Der Berechnungsdienst hat eine unvollständige Antwort geliefert.'
-              : 'Der Berechnungsdienst ist nicht erreichbar.'} Ihre Eingaben bleiben gespeichert. Versuchen Sie es in einem Moment erneut.</p>
+              : apiFehler === 'eingabe-abgelehnt'
+                ? 'Der Berechnungsdienst hat die Abmessungen nicht angenommen. Bitte prüfen Sie Länge und Breite.'
+                : 'Der Berechnungsdienst ist nicht erreichbar.'} Ihre Eingaben bleiben gespeichert. Versuchen Sie es in einem Moment erneut.</p>
           <button type="submit" className="sekundaer">Erneut versuchen</button>
         </div>
       )}
@@ -335,15 +350,55 @@ function MassFeld({ id, label, wert, fehler, onChange, onBlur }) {
   );
 }
 
-function Ergebnis({ ergebnis, onZurueck, onWeiter, ueberschrift }) {
+function Ergebnis({ ergebnis, teile, onLagen, onZurueck, ueberschrift }) {
   const { eingaben, teilflaechen, gesamt } = ergebnis;
   const n = anzahlSchleifen(gesamt);
   const knapp = knappInfo(gesamt);
   const exakt = exakterWertFallsGerundet(gesamt);
   const grenzeOben = n * MAX_FLAECHE_PRO_SCHLEIFE;
+  const [meldung, setMeldung] = useState(null);
+  // Anordnung aus dem Grundriss übernehmen (wird im Ergebnis weiter verschiebbar)
+  const lageVon = Object.fromEntries(teile.map((t) => [t.id, t.lage]));
+  const mitLage = eingaben.map((e) => ({ ...e, lage: lageVon[e.id] ?? null }));
+
+  function pdfBlob() { return erstellePdf({ eingaben: mitLage, teilflaechen, gesamt }); }
+  function herunterladen() {
+    const url = URL.createObjectURL(pdfBlob());
+    const a = document.createElement('a');
+    a.href = url; a.download = pdfDateiname();
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+  function drucken() {
+    const url = URL.createObjectURL(pdfBlob());
+    const rahmen = document.createElement('iframe');
+    rahmen.className = 'druck-rahmen';
+    rahmen.src = url;
+    rahmen.onload = () => {
+      try { rahmen.contentWindow.focus(); rahmen.contentWindow.print(); }
+      catch { window.open(url, '_blank'); }
+      setTimeout(() => { rahmen.remove(); URL.revokeObjectURL(url); }, 60000);
+    };
+    document.body.appendChild(rahmen);
+    setMeldung('Der Druckdialog öffnet sich. Erscheint er nicht, laden Sie das PDF herunter und drucken es von dort.');
+  }
+  function perEmail() {
+    herunterladen();
+    const zeilen = eingaben.map((e, i) => `- ${e.raum}: ${e.laenge} m × ${e.breite} m = ${formatM2(teilflaechen[i])} m²`);
+    const text = [
+      'Guten Tag', '',
+      `Anbei meine Schätzung für die Fussbodenheizung: ${n} ${n === 1 ? 'Heizschleife' : 'Heizschleifen'} für insgesamt ${formatM2(gesamt)} m².`, '',
+      ...zeilen, '',
+      knapp ? `Hinweis: knappes Ergebnis nahe ${knapp.grenze} m², bitte vor Ort nachmessen.\n` : '',
+      'Das PDF mit Grundriss liegt bei.', '',
+    ].join('\n');
+    window.location.href = `mailto:?subject=${encodeURIComponent('Schätzung Fussbodenheizung')}&body=${encodeURIComponent(text)}`;
+    setMeldung(`Ihr E-Mail-Programm öffnet sich mit einem vorbereiteten Text. Das PDF «${pdfDateiname()}» wurde heruntergeladen – bitte hängen Sie es an die E-Mail an.`);
+  }
+
   return (
     <section>
-      <h2 tabIndex={-1} ref={ueberschrift} className="sr-only">Ergebnis</h2>
+      <h1 tabIndex={-1} ref={ueberschrift} className="sr-only">Ergebnis</h1>
       <div className="resultat">
         <p className="resultat-zahl"><span>{n}</span> {n === 1 ? 'Heizschleife' : 'Heizschleifen'}</p>
         <p className="resultat-satz">
@@ -358,26 +413,40 @@ function Ergebnis({ ergebnis, onZurueck, onWeiter, ueberschrift }) {
 
       <Kapazitaet gesamt={gesamt} n={n} />
 
-      <Grundriss teile={eingaben} />
+      <Grundriss teile={mitLage} onLagen={onLagen} />
 
-      <details className="hilfe" open>
-        <summary>So kommt das Ergebnis zustande</summary>
-        <table className="aufstellung">
-          <thead><tr><th>Raum / Teilbereich</th><th className="zahl">Abmessungen</th><th className="zahl">Fläche</th></tr></thead>
-          <tbody>
-            {eingaben.map((e, i) => (
-              <tr key={i}><td>{e.raum}</td><td className="zahl">{e.laenge} m × {e.breite} m</td><td className="zahl">{formatM2(teilflaechen[i])} m²</td></tr>
-            ))}
-          </tbody>
-          <tfoot><tr><td colSpan={2}>Gesamtfläche</td><td className="zahl">{formatM2(gesamt)} m²</td></tr></tfoot>
-        </table>
-        <p>Regel des Betriebs: Eine Heizschleife deckt höchstens {MAX_FLAECHE_PRO_SCHLEIFE} m². Massgeblich ist die Summe aller Teilflächen; die Anzahl wird aufgerundet.</p>
-        <p className="klein leise">Eine Heizschleife ist ein Rohrkreis im Boden, durch den warmes Wasser fliesst.</p>
+      <details className="hilfe aufklapp" open>
+        <summary>
+          <span className="hilfe-titel">So kommt das Ergebnis zustande</span>
+          <span className="hilfe-hinweis" aria-hidden="true"><span className="zu">Anzeigen</span><span className="auf">Schliessen</span> <span className="pfeil">▾</span></span>
+        </summary>
+        <div className="hilfe-inhalt einspaltig">
+          <table className="aufstellung">
+            <thead><tr><th>Raum / Teilbereich</th><th className="zahl">Abmessungen</th><th className="zahl">Fläche</th></tr></thead>
+            <tbody>
+              {eingaben.map((e, i) => (
+                <tr key={i}><td>{e.raum}</td><td className="zahl">{e.laenge} m × {e.breite} m</td><td className="zahl">{formatM2(teilflaechen[i])} m²</td></tr>
+              ))}
+            </tbody>
+            <tfoot><tr><td colSpan={2}>Gesamtfläche</td><td className="zahl">{formatM2(gesamt)} m²</td></tr></tfoot>
+          </table>
+          <p>Regel des Betriebs: Eine Heizschleife deckt höchstens {MAX_FLAECHE_PRO_SCHLEIFE} m². Massgeblich ist die Summe aller Teilflächen; die Anzahl wird aufgerundet.</p>
+        </div>
       </details>
 
+      <div className="pdf-box">
+        <h2>Ergebnis als PDF</h2>
+        <p className="klein leise">Das PDF enthält das Ergebnis, Ihren Grundriss so wie oben angeordnet und alle Abmessungen.</p>
+        <div className="aktionen">
+          <button type="button" className="primaer" onClick={herunterladen}>PDF herunterladen</button>
+          <button type="button" className="sekundaer" onClick={drucken}>PDF drucken</button>
+          <button type="button" className="sekundaer" onClick={perEmail}>PDF per E-Mail senden</button>
+        </div>
+        {meldung && <p className="meldung info klein" role="status">{meldung}</p>}
+      </div>
+
       <div className="aktionen">
-        <button type="button" className="primaer" onClick={onWeiter}>Offertanfrage vorbereiten</button>
-        <button type="button" className="sekundaer" onClick={onZurueck}>Eingaben ändern</button>
+        <button type="button" className="link" onClick={onZurueck}>← Eingaben ändern</button>
       </div>
     </section>
   );
@@ -385,21 +454,29 @@ function Ergebnis({ ergebnis, onZurueck, onWeiter, ueberschrift }) {
 
 function Knapp({ knapp, n }) {
   const g = knapp.grenze;
-  const text = knapp.lage === 'genau'
-    ? `Ihre Fläche liegt genau auf der Grenze von ${g} m². ${n} ${n === 1 ? 'Schleife reicht' : 'Schleifen reichen'} gerade noch; schon etwas mehr Fläche würde eine weitere Schleife nötig machen.`
+  const von = formatM2(g - KNAPPZONE), bis = formatM2(g + KNAPPZONE);
+  const lage = knapp.lage === 'genau'
+    ? `Ihre Fläche liegt genau auf der Grenze von ${g} m². ${n} ${n === 1 ? 'Schleife reicht' : 'Schleifen reichen'} gerade noch.`
     : knapp.lage === 'darueber'
       ? `Ihre Fläche liegt nur ${formatM2(knapp.abstand)} m² über der Grenze von ${g} m². Wäre sie etwas kleiner, würde eine Schleife weniger reichen.`
       : `Ihre Fläche liegt nur ${formatM2(knapp.abstand)} m² unter der Grenze von ${g} m². Wäre sie etwas grösser, bräuchte es eine Schleife mehr.`;
   return (
     <div className="meldung knapp" role="note">
-      <strong>Knappes Ergebnis</strong>
-      <p>{text}</p>
-      <p>Kleine Messabweichungen können die Anzahl ändern. Messen Sie am besten nach. In der Offertanfrage wird der Hinweis mitgeschickt, damit der Betrieb vor Ort prüft.</p>
+      <strong>Knappes Ergebnis – bitte nachmessen</strong>
+      <p>{lage}</p>
+      <h4>Was ist die Knappzone?</h4>
+      <p>
+        Alle {MAX_FLAECHE_PRO_SCHLEIFE} m² braucht es eine Heizschleife mehr. Liegt Ihre Gesamtfläche höchstens {String(KNAPPZONE)} m² von so einer Grenze entfernt –
+        hier also zwischen <strong>{von} und {bis} m²</strong> –, nennen wir das Ergebnis «knapp». Das ist wenig: Misst man bei einem Raum von 4 × 3 m jede Seite nur
+        5 cm zu gross, kommen schon 0.35 m² dazu. Wenige Zentimeter können also über eine Schleife mehr oder weniger entscheiden.
+      </p>
       <h4>Was heisst das für Sie?</h4>
       <ul>
-        <li><strong>Eine Heizschleife mehr</strong> bedeutet mehr Rohr und etwas mehr Arbeitszeit beim Verlegen. Die Offerte fällt dann entsprechend höher aus.</li>
-        <li><strong>Weniger Heizschleifen als nötig</strong> sind keine Sparmöglichkeit: Ein Teil des Bodens würde nicht ausreichend warm, der Raum bliebe stellenweise kühl.</li>
+        <li><strong>Nachmessen:</strong> Messen Sie die Räume am Boden entlang der Wand nochmals genau.</li>
+        <li><strong>Eine Heizschleife mehr</strong> bedeutet mehr Rohr und etwas mehr Arbeitszeit. Die Offerte fällt entsprechend höher aus.</li>
+        <li><strong>Weniger Heizschleifen als nötig</strong> sind keine Sparmöglichkeit: Ein Teil des Bodens würde nicht ausreichend warm.</li>
       </ul>
+      <p className="klein">Im PDF ist der Hinweis vermerkt, damit der Betrieb die Masse vor Ort prüft.</p>
     </div>
   );
 }
@@ -407,8 +484,8 @@ function Knapp({ knapp, n }) {
 // Balken: Ausschnitt um das Ergebnis – die Heizschleife darunter, die benötigte und die darüber.
 // Jeder Abschnitt = eine Heizschleife à 12 m², Füllung = Gesamtfläche, Knappzonen schraffiert.
 function Kapazitaet({ gesamt, n }) {
-  const erste = Math.max(1, n - 1);          // erste angezeigte Schleife
-  const letzte = Math.max(n, 1) + 1;         // eine Schleife über dem Ergebnis
+  const erste = Math.max(1, n - 1);
+  const letzte = Math.max(n, 1) + 1;
   const von = (erste - 1) * MAX_FLAECHE_PRO_SCHLEIFE;
   const bis = letzte * MAX_FLAECHE_PRO_SCHLEIFE;
   const pct = (v) => `${((Math.min(Math.max(v, von), bis) - von) / (bis - von)) * 100}%`;
@@ -434,218 +511,13 @@ function Kapazitaet({ gesamt, n }) {
       <div className="skala" aria-hidden="true">
         {[...nummern.map((nr) => (nr - 1) * 12), bis].map((v) => <span key={v} style={{ left: pct(v) }}>{v} m²</span>)}
       </div>
-      <p className="klein leise legende"><span className="muster" aria-hidden="true" /> Knappzone: ±{String(KNAPPZONE)} m² um jede 12-m²-Grenze{von > 0 && ` · Ausschnitt ab ${von} m², die Schleifen 1 bis ${erste - 1} sind ebenfalls nötig`}</p>
-    </figure>
-  );
-}
-
-// Offertanfrage in drei Teilschritten: 1. PDF-Inhalt ansehen, 2. Versandart wählen, 3. erst dann Kontaktangaben
-function Offertanfrage({ ergebnis, kontakt, setKontakt, phase, setPhase, onZurueck, onNeu, ueberschrift }) {
-  const [versuch, setVersuch] = useState(false);
-  const [aktion, setAktion] = useState('email'); // 'email' | 'download'
-  const { eingaben, teilflaechen, gesamt } = ergebnis;
-  const n = anzahlSchleifen(gesamt);
-  const knapp = knappInfo(gesamt);
-  const fehler = {
-    name: !kontakt.name.trim() ? 'Bitte Ihren Namen eingeben.' : null,
-    email: !/^\S+@\S+\.\S+$/.test(kontakt.email.trim()) ? 'Bitte eine gültige E-Mail-Adresse eingeben, z. B. name@beispiel.ch.' : null,
-  };
-  const namensteil = kontakt.name.trim().replace(/[^\p{L}\p{N}]+/gu, '_');
-  const mitKontakt = phase === 'kontakt' || (phase === 'fertig' && aktion === 'email');
-  const dateiname = `Offertanfrage_Fussbodenheizung${mitKontakt && namensteil ? `_${namensteil}` : ''}.pdf`;
-  const pdf = (
-    <PdfVorschau dateiname={dateiname} kontakt={mitKontakt ? kontakt : null}
-      eingaben={eingaben} teilflaechen={teilflaechen} gesamt={gesamt} n={n} knapp={knapp} />
-  );
-
-  // Download braucht keine Kontaktangaben; nur für den E-Mail-Versand an den Betrieb sind sie nötig
-  function waehlen(a) { setAktion(a); setVersuch(false); setPhase(a === 'download' ? 'fertig' : 'kontakt'); }
-  function abschliessen(e) {
-    e.preventDefault();
-    setVersuch(true);
-    if (fehler.name || fehler.email) {
-      document.getElementById(fehler.name ? 'k-name' : 'k-email')?.focus();
-      return;
-    }
-    setPhase('fertig');
-  }
-
-  if (phase === 'vorschau') {
-    return (
-      <section>
-        <h2 tabIndex={-1} ref={ueberschrift}>So sieht Ihre Offertanfrage aus</h2>
-        <p className="lead">Das PDF enthält Ihre Räume als Grundriss, die Abmessungen und das Ergebnis. Prüfen Sie den Inhalt und wählen Sie dann, wie Sie es verschicken möchten.</p>
-        {pdf}
-        <div className="aktionen">
-          <button type="button" className="primaer" onClick={() => waehlen('email')}>PDF per E-Mail senden</button>
-          <button type="button" className="sekundaer" onClick={() => waehlen('download')}>PDF herunterladen</button>
-          <button type="button" className="link" onClick={onZurueck}>Zurück zum Ergebnis</button>
-        </div>
-        <p className="klein leise">Herunterladen geht ohne Angaben. Beim Senden per E-Mail ergänzen Sie Name und E-Mail-Adresse, damit der Betrieb Ihnen antworten kann.</p>
-      </section>
-    );
-  }
-
-  if (phase === 'fertig') {
-    return (
-      <section>
-        <h2 tabIndex={-1} ref={ueberschrift}>{aktion === 'email' ? 'Ihre Offertanfrage ist bereit zum Senden' : 'Ihr PDF ist bereit'}</h2>
-        <div className="meldung info" role="status">
-          {aktion === 'email'
-            ? <>Ihr E-Mail-Programm würde sich jetzt öffnen: an {BETRIEB_EMAIL}, Betreff «Offertanfrage Fussbodenheizung», mit «{dateiname}» im Anhang.</>
-            : <>«{dateiname}» würde jetzt heruntergeladen.</>}
-          <p className="klein">Prototyp: Dieser Schritt ist simuliert. Es wurde nichts erstellt oder versendet.</p>
-        </div>
-        {pdf}
-        <div className="aktionen">
-          {aktion === 'email'
-            ? <button type="button" className="sekundaer" onClick={() => setAktion('download')}>PDF zusätzlich herunterladen</button>
-            : <button type="button" className="sekundaer" onClick={() => waehlen('email')}>PDF per E-Mail an den Betrieb senden</button>}
-          {aktion === 'email' && <button type="button" className="link" onClick={() => setPhase('kontakt')}>Kontaktangaben ändern</button>}
-          <button type="button" className="link" onClick={onNeu}>Neue Schätzung</button>
-        </div>
-      </section>
-    );
-  }
-
-  return (
-    <form onSubmit={abschliessen} noValidate>
-      <h2 tabIndex={-1} ref={ueberschrift}>Ihre Kontaktangaben</h2>
-      <p className="lead">Name und E-Mail-Adresse kommen ins PDF, damit der Betrieb Ihnen die Offerte schicken kann.</p>
-      <div className="formular">
-        <Kontaktfeld id="k-name" label="Name" wert={kontakt.name} fehler={versuch && fehler.name} autoComplete="name"
-          onChange={(v) => setKontakt((k) => ({ ...k, name: v }))} />
-        <Kontaktfeld id="k-email" label="E-Mail" type="email" wert={kontakt.email} fehler={versuch && fehler.email} autoComplete="email"
-          onChange={(v) => setKontakt((k) => ({ ...k, email: v }))} />
-        <Kontaktfeld id="k-tel" label="Telefon (freiwillig)" type="tel" wert={kontakt.telefon} autoComplete="tel"
-          onChange={(v) => setKontakt((k) => ({ ...k, telefon: v }))} />
-        <label className="feld">
-          <span>Nachricht (freiwillig)</span>
-          <textarea rows={3} value={kontakt.nachricht} placeholder="z. B. gewünschter Zeitraum oder Bodenbelag"
-            onChange={(e) => setKontakt((k) => ({ ...k, nachricht: e.target.value }))} />
-        </label>
-      </div>
-      <div className="aktionen">
-        <button type="submit" className="primaer">{aktion === 'email' ? 'PDF per E-Mail senden' : 'PDF herunterladen'}</button>
-        <button type="button" className="sekundaer" onClick={() => setPhase('vorschau')}>Zurück zur Vorschau</button>
-      </div>
-    </form>
-  );
-}
-
-function Kontaktfeld({ id, label, wert, fehler, onChange, type = 'text', autoComplete }) {
-  return (
-    <label className={`feld${fehler ? ' ungueltig' : ''}`}>
-      <span>{label}</span>
-      <input id={id} type={type} value={wert} autoComplete={autoComplete} onChange={(e) => onChange(e.target.value)}
-        aria-invalid={!!fehler} aria-describedby={fehler ? `${id}-f` : undefined} />
-      {fehler && <span className="feldfehler" id={`${id}-f`}>{fehler}</span>}
-    </label>
-  );
-}
-
-// Massstäblicher Grundriss der eingegebenen Teilflächen – macht Eingabefehler sichtbar (z. B. Flur grösser als Küche)
-function Grundriss({ teile, kompakt = false }) {
-  const box = useRef(null);
-  const [breitePx, setBreitePx] = useState(680);
-  useEffect(() => {
-    if (!box.current) return;
-    const ro = new ResizeObserver(([e]) => setBreitePx(Math.max(240, e.contentRect.width)));
-    ro.observe(box.current);
-    return () => ro.disconnect();
-  }, []);
-  const gueltig = teile.filter((t) => t.laenge > 0 && t.breite > 0);
-  const fehlend = teile.length - gueltig.length;
-  const fmt = (v) => v.toLocaleString('de-CH', { maximumFractionDigits: 2 });
-
-  // Massstab: grösster Raum passt in die Breite, höchstens 56 px pro Meter
-  const laengste = gueltig.length ? Math.max(...gueltig.map((t) => t.laenge)) : 1;
-  const gesamtLaenge = gueltig.reduce((a, t) => a + t.laenge, 0) + 0.8 * Math.max(0, gueltig.length - 1);
-  const m = Math.min(56, (breitePx - 4) / Math.max(laengste, Math.min(gesamtLaenge, 14)));
-  const LABEL = 44, LUECKE = 20, MIN = 6;
-  let x = 0, y = 0, zeile = 0;
-  const lagen = gueltig.map((t) => {
-    const w = Math.max(MIN, t.laenge * m), h = Math.max(MIN, t.breite * m);
-    const platz = Math.max(w, 110);
-    if (x > 0 && x + platz > breitePx) { x = 0; y += zeile + LABEL + LUECKE; zeile = 0; }
-    const lage = { ...t, x, y, w, h };
-    x += platz + LUECKE; zeile = Math.max(zeile, h);
-    return lage;
-  });
-  const H = y + zeile + LABEL + 24;
-  const W = breitePx;
-
-  return (
-    <figure className={`grundriss${kompakt ? ' kompakt' : ''}`} ref={box}>
-      <figcaption>{kompakt ? 'Grundriss (massstäblich)' : 'Ihre Räume im Grundriss (massstäblich)'}</figcaption>
-      {!gueltig.length ? (
-        <p className="klein leise">Sobald Länge und Breite eingetragen sind, erscheinen Ihre Räume hier massstäblich.</p>
-      ) : (
-        <svg width={W} height={H} viewBox={`-1 -1 ${W + 2} ${H}`} role="img"
-          aria-label={`Grundriss: ${gueltig.map((t) => `${t.raum} ${fmt(t.laenge)} mal ${fmt(t.breite)} Meter`).join(', ')}`}>
-          <defs>
-            <pattern id={kompakt ? 'raster-pdf' : 'raster'} width={m} height={m} patternUnits="userSpaceOnUse">
-              <path d={`M ${m} 0 L 0 0 0 ${m}`} fill="none" className="raster-linie" />
-            </pattern>
-          </defs>
-          {lagen.map((l, i) => (
-            <g key={i}>
-              <rect x={l.x} y={l.y} width={l.w} height={l.h} className="raum-flaeche" />
-              {m >= 8 && <rect x={l.x} y={l.y} width={l.w} height={l.h} fill={kompakt ? 'url(#raster-pdf)' : 'url(#raster)'} />}
-              <rect x={l.x} y={l.y} width={l.w} height={l.h} className="raum-rand" />
-              <text x={l.x} y={l.y + l.h + 18} className="raum-name">{l.raum}</text>
-              <text x={l.x} y={l.y + l.h + 35} className="raum-mass">{fmt(l.laenge)} × {fmt(l.breite)} m</text>
-            </g>
-          ))}
-          <g transform={`translate(0 ${H - 8})`}>
-            <line x1="0" x2={Math.max(m, 2)} y1="0" y2="0" className="massstab" />
-            <text x={Math.max(m, 2) + 6} y="4" className="raum-mass">1 m</text>
-          </g>
-        </svg>
-      )}
-      {!kompakt && fehlend > 0 && gueltig.length > 0 && <p className="klein leise">{fehlend === 1 ? 'Eine Teilfläche wird' : `${fehlend} Teilflächen werden`} angezeigt, sobald Länge und Breite gültig sind.</p>}
-      {!kompakt && gueltig.length > 0 && <p className="klein leise">Passen die Grössenverhältnisse nicht zu Ihren Räumen? Dann prüfen Sie die Abmessungen.</p>}
-    </figure>
-  );
-}
-
-// Vorschau des PDFs (im Prototyp nur dargestellt, nicht wirklich erzeugt)
-function PdfVorschau({ dateiname, kontakt, eingaben, teilflaechen, gesamt, n, knapp }) {
-  const datum = new Date().toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit', year: 'numeric' });
-  const exakt = exakterWertFallsGerundet(gesamt);
-  return (
-    <figure className="pdf">
-      <figcaption className="pdf-datei"><span aria-hidden="true" className="pdf-icon">PDF</span> {dateiname}</figcaption>
-      <div className="pdf-seite">
-        <div className="pdf-kopf">
-          <strong>Haustechnik Muster AG</strong>
-          <span>{datum}</span>
-        </div>
-        <h3>Offertanfrage Fussbodenheizung</h3>
-        {kontakt ? (
-          <dl className="pdf-kontakt">
-            <dt>Name</dt><dd>{kontakt.name}</dd>
-            <dt>E-Mail</dt><dd>{kontakt.email}</dd>
-            {kontakt.telefon && <><dt>Telefon</dt><dd>{kontakt.telefon}</dd></>}
-          </dl>
-        ) : (
-          <p className="pdf-platzhalter">Beim Senden per E-Mail werden hier Ihre Kontaktangaben ergänzt.</p>
-        )}
-        <Grundriss teile={eingaben} kompakt />
-        <table className="aufstellung">
-          <thead><tr><th>Raum / Teilbereich</th><th className="zahl">Abmessungen</th><th className="zahl">Fläche</th></tr></thead>
-          <tbody>
-            {eingaben.map((e, i) => <tr key={i}><td>{e.raum}</td><td className="zahl">{e.laenge} m × {e.breite} m</td><td className="zahl">{formatM2(teilflaechen[i])} m²</td></tr>)}
-          </tbody>
-          <tfoot>
-            <tr><td colSpan={2}>Gesamtfläche</td><td className="zahl">{formatM2(gesamt)} m²{exakt && ` (genau ${exakt})`}</td></tr>
-            <tr><td colSpan={2}>Geschätzte Heizschleifen</td><td className="zahl">{n}</td></tr>
-          </tfoot>
-        </table>
-        {knapp && <p className="pdf-hinweis">Knappes Ergebnis (nahe {knapp.grenze} m²): Bitte Abmessungen vor Ort prüfen.</p>}
-        {kontakt?.nachricht && <p><strong>Nachricht:</strong> {kontakt.nachricht}</p>}
-        <p className="pdf-fuss">Unverbindliche Schätzung aus dem Online-Schätztool (1 Heizschleife deckt höchstens 12 m²).</p>
-      </div>
+      <p className="klein leise legende">
+        <span className="muster" aria-hidden="true" />
+        <span>
+          <strong>Knappzone</strong> (schraffiert): bis {String(KNAPPZONE)} m² unter oder über einer 12-m²-Grenze. Liegt Ihre Fläche dort, können wenige Zentimeter Messdifferenz die Anzahl Schleifen ändern.
+          {von > 0 && ` Ausschnitt ab ${von} m², die Schleifen 1 bis ${erste - 1} sind ebenfalls nötig.`}
+        </span>
+      </p>
     </figure>
   );
 }
