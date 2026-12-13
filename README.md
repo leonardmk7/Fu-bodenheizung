@@ -6,15 +6,22 @@ React-Prototyp: Teilflächen erfassen → Fläche über die REST-API berechnen �
 ## Starten (Schritt für Schritt)
 
 **Voraussetzungen:** Docker Desktop ist installiert und **gestartet** (sonst ist die API nicht erreichbar),
-Node.js ab Version 18 ist installiert. Das Image der Rechen-API wird **separat** als `mathapi.tar.gz`
-abgegeben (ca. 200 MB, nicht im Git). Sie gehört in den Ordner `docker-image` im Projektordner.
-Alle Befehle im Projektordner ausführen.
+Node.js ab Version 18 ist installiert. Alle Befehle im Projektordner ausführen.
 
-**1. Image der API laden** (einmalig, ohne Internet und ohne Registry-Login):
+**1. Image der API laden** (einmalig). Das Image ist zu gross für die Abgabe (ca. 200 MB) und liegt
+deshalb auf OneDrive:
+
+**Download:** ONEDRIVE-LINK
+
+`mathapi.tar.gz` herunterladen, im Projektordner den Ordner `docker-image` anlegen, die Datei
+hineinlegen und laden:
 
 ```
 docker load -i docker-image/mathapi.tar.gz
 ```
+
+Alternativ mit Zugang zur Kurs-Registry: `docker login container-registry.gugel.dev`, dann direkt
+Schritt 2 – Docker lädt das Image selbst.
 
 **2. API starten:**
 
@@ -137,6 +144,6 @@ und «Heizschleifen berechnen →».
 - `src/regel.js`: Fachregel, Knappzone, Rundung, Eingabeprüfung (ohne UI, testbar)
 - `src/api.js`: Anbindung der REST-API, Timeout 10 s, Fehlerarten, Nachweis der API-Werte
 - `src/api.test.js`: Antwort-Mapping, Pflichtfälle und ungültige Eingaben gegen die laufende API
-- `docker-compose.yml`: startet die Rechen-API (Image aus `docker-image/mathapi.tar.gz`) auf Port 8888
+- `docker-compose.yml`: startet die Rechen-API (`group12/math-formulas:v1.2`) auf Port 8888
 - `src/App.jsx`: Oberfläche (3 Schritte, Testmodus mit allen Pflichtfällen)
-
+- `Abgabe Dokumentation/`: Dokumentation als PDF
