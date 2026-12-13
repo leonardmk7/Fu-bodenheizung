@@ -101,10 +101,10 @@ curl -s -u restUser:changeit -H 'Content-Type: application/json' \
 
 | Pflichtfall | Aufrufe (a × b) | Erwartete Antworten | Summe → Ergebnis |
 | --- | --- | --- | --- |
-| Normalfall | 4.5 × 3.0, 4.0 × 1.25 | `13.5`, `5` | 18.5 m² → 2, nicht knapp |
-| Exakter Grenzwert | 4.0 × 2.5, 2.0 × 1.0 | `10`, `2` | 12.0 m² → 1, knapp |
-| Knapp darüber | 4.0 × 2.5, 2.0 × 1.15 | `10`, `2.3` | 12.3 m² → 2, knapp |
-| Knapp darunter | 4.0 × 2.5, 2.0 × 0.8 | `10`, `1.6` | 11.6 m² → 1, knapp |
+| Normalfall | 4.5 × 3.0, 4.0 × 1.25 | `13.5`, `5.0` | 18.5 m² → 2, nicht knapp |
+| Exakter Grenzwert | 4.0 × 2.5, 2.0 × 1.0 | `10.0`, `2.0` | 12.0 m² → 1, knapp |
+| Knapp darüber | 4.0 × 2.5, 2.0 × 1.15 | `10.0`, `2.3` | 12.3 m² → 2, knapp |
+| Knapp darunter | 4.0 × 2.5, 2.0 × 0.8 | `10.0`, `1.6` | 11.6 m² → 1, knapp |
 | Rundung | 3.33 × 3.6 | `11.988000000000001` | angezeigt 11.99, entschieden auf 11.988 → 1, knapp |
 | Rundung | 4.3 × 2.8 | `12.04` | 12.04 m² → 2, knapp |
 | Ungültig: negativ | `{"a":4.0,"b":-1.25}` | HTTP 200, `messageOutputList` mit `RectangleInput.b.isNegativeOrZero` (ERROR) | keine Zahl |
