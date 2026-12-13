@@ -6,7 +6,8 @@ React-Prototyp: Teilflächen erfassen → Fläche über die REST-API berechnen �
 ## Starten (Schritt für Schritt)
 
 **Voraussetzungen:** Docker Desktop ist installiert und **gestartet** (sonst ist die API nicht erreichbar),
-Node.js ab Version 18 ist installiert. Die Datei `mathapi.tar.gz` (Image der Rechen-API) liegt im Projektordner.
+Node.js ab Version 18 ist installiert. Das Image der Rechen-API wird **separat** als `mathapi.tar.gz`
+abgegeben (ca. 200 MB, nicht im Git). Die Datei vor Schritt 1 in den Projektordner legen.
 Alle Befehle im Projektordner ausführen.
 
 **1. Image der API laden** (einmalig, ohne Internet und ohne Registry-Login):
