@@ -3,21 +3,59 @@
 React-Prototyp: Teilflächen erfassen → Fläche über die REST-API berechnen → Anzahl Heizschleifen
 (1 Schleife ≤ 12 m², Summe der Teilflächen, aufgerundet; Knappzone ±0.6 m²) → Ergebnis als PDF (herunterladen, drucken, per E-Mail).
 
-## Starten
+## Starten (Schritt für Schritt)
+
+**Voraussetzungen:** Docker Desktop ist installiert und **gestartet** (sonst ist die API nicht erreichbar),
+Node.js ab Version 18 ist installiert. Die Datei `mathapi.tar.gz` (Image der Rechen-API) liegt im Projektordner.
+Alle Befehle im Projektordner ausführen.
+
+**1. Image der API laden** (einmalig, ohne Internet und ohne Registry-Login):
 
 ```
-# 1. Rechen-API (bereitgestellt, Quarkus) starten – hört im Container auf Port 8888
-docker run -d --name mathapi -p 8888:8888 container-registry.gugel.dev/group12/math-formulas:v1.2
-curl localhost:8888/q/health        # wartet, bis "status": "UP" (auf Apple Silicon emuliert, ca. 30–60 s)
+docker load -i mathapi.tar.gz
+```
 
-# 2. Prototyp
+**2. API starten:**
+
+```
+docker compose up -d
+```
+
+**3. Warten, bis die API bereit ist** – so oft wiederholen, bis `"status": "UP"` erscheint
+(auf Apple Silicon läuft das Image emuliert, das dauert 30–60 s):
+
+```
+curl localhost:8888/q/health
+```
+
+**4. Prototyp installieren und testen:**
+
+```
 npm install
-npm run dev      # Entwicklungsserver, nutzt die echte API über den Proxy /mathapi
-npm test         # Fachregel-Pflichtfälle + API-Mapping + (falls API läuft) Pflichtfälle live gegen die API
-npm run build    # erzeugt dist/index.html (eine Datei; braucht für die Berechnung einen Proxy auf die API)
+npm test
 ```
 
-Andere API-Adresse: `MATHAPI_URL=http://host:port npm run dev` (gilt auch für `npm run test:api`).
+Alle Zeilen müssen mit `OK` beginnen, auch die unter «Live gegen http://localhost:8888». Was getestet
+wird und wie man die Pflichtfälle von Hand prüft, steht unten unter «API testen».
+
+**5. Prototyp starten:**
+
+```
+npm run dev
+```
+
+Dann im Browser `http://localhost:5173` öffnen. Die Seite muss über `npm run dev` laufen: Die API sendet
+keine CORS-Header, der Dev-Server leitet die Aufrufe über `/mathapi` an sie weiter. Ein Doppelklick auf
+eine HTML-Datei reicht nicht.
+
+**6. Beenden:** `Ctrl+C` im Terminal von `npm run dev`, dann `docker compose down`.
+
+**Probleme:**
+- `Conflict. The container name "/mathapi" is already in use`: Ein alter Container läuft noch →
+  `docker rm -f mathapi`, dann Schritt 2 wiederholen.
+- `curl` liefert nichts: Docker Desktop läuft nicht, oder die API startet noch (Schritt 3 wiederholen).
+- `npm test` meldet «Live-Prüfung übersprungen»: Die API ist noch nicht bereit (Schritt 3).
+- Andere API-Adresse: `MATHAPI_URL=http://host:port npm run dev` (gilt auch für `npm test`).
 
 ## REST-API
 
@@ -44,11 +82,12 @@ ungültige Eingabe, API-Fehler und Rundung. Voraussetzung: Die API läuft (siehe
 ### 1. Automatisch
 
 ```
-npm test           # Fachregel + Antwort-Mapping + alle Rechenfälle live gegen die API
+npm test           # Fachregel + Antwort-Mapping + alle Rechenfälle und ungültigen Eingaben live gegen die API
 npm run test:api   # nur die API-Tests (src/api.test.js)
 ```
 
-Jede Zeile beginnt mit `OK` oder `FEHLER`; Exit-Code 0 heisst: alles bestanden. Steht am Ende
+Jede Zeile beginnt mit `OK` oder `FEHLER`; Exit-Code 0 heisst: alles bestanden. Live geprüft werden
+alle Zeilen der Tabelle in Abschnitt 2, auch die drei ungültigen Eingaben (negativ, fehlend, kein JSON). Steht am Ende
 «Live-Prüfung übersprungen», lief die API nicht – dann sind nur die Offline-Tests gelaufen.
 
 ### 2. Direkt gegen die API (ohne App)
@@ -96,6 +135,7 @@ und «Heizschleifen berechnen →».
 
 - `src/regel.js`: Fachregel, Knappzone, Rundung, Eingabeprüfung (ohne UI, testbar)
 - `src/api.js`: Anbindung der REST-API, Timeout 10 s, Fehlerarten, Nachweis der API-Werte
-- `src/api.test.js`: Antwort-Mapping und Pflichtfälle gegen die laufende API
+- `src/api.test.js`: Antwort-Mapping, Pflichtfälle und ungültige Eingaben gegen die laufende API
+- `docker-compose.yml`: startet die Rechen-API (Image aus `mathapi.tar.gz`) auf Port 8888
 - `src/App.jsx`: Oberfläche (3 Schritte, Testmodus mit allen Pflichtfällen)
 

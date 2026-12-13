@@ -1,0 +1,9 @@
+# Startet die bereitgestellte Rechen-API (Quarkus) auf Port 8888.
+# Das Image kommt aus mathapi.tar.gz (docker load) oder, mit Registry-Zugang, aus der Registry.
+services:
+  mathapi:
+    image: container-registry.gugel.dev/group12/math-formulas:v1.2
+    container_name: mathapi
+    platform: linux/amd64   # Image gibt es nur für Intel; auf Apple Silicon läuft es emuliert
+    ports:
+      - "8888:8888"

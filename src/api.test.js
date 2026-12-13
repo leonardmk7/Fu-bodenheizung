@@ -56,4 +56,24 @@ for (const [name, teile, soll, n, lage] of faelle) {
 }
 const abgelehnt = await flaeche(0, 2).then(() => null, (e) => e.art);
 pruefe(abgelehnt === 'eingabe-abgelehnt', 'API lehnt Länge 0 ab → eingabe-abgelehnt');
+
+// Ungültige Eingaben direkt an die API (Pflichtfall «Ungültige Eingabe», ohne Feldprüfung der App)
+async function roh(body) {
+  const res = await fetch(`${BASIS}/v1/rectangle/area`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Basic ' + btoa('restUser:changeit') },
+    body,
+    signal: AbortSignal.timeout(10000),
+  });
+  return { status: res.status, text: await res.text() };
+}
+const meldung = (r) => { try { return JSON.parse(r.text).messageOutputList?.[0] ?? {}; } catch { return {}; } };
+const negativ = await roh('{"a":4.0,"b":-1.25}');
+pruefe(negativ.status === 200 && meldung(negativ).message === 'RectangleInput.b.isNegativeOrZero' && meldung(negativ).messageType === 'ERROR',
+  `Negative Breite −1.25 → HTTP ${negativ.status}, ${meldung(negativ).message} (${meldung(negativ).messageType})`);
+const fehlt = await roh('{"b":4.0}');
+pruefe(fehlt.status === 200 && meldung(fehlt).message === 'RectangleInput.a.isNull' && meldung(fehlt).messageType === 'MANDATORY',
+  `Fehlende Länge → HTTP ${fehlt.status}, ${meldung(fehlt).message} (${meldung(fehlt).messageType})`);
+const kaputt = await roh('{kaputt');
+pruefe(kaputt.status === 500, `Kein gültiges JSON → HTTP ${kaputt.status}`);
 process.exit(fehler ? 1 : 0);
