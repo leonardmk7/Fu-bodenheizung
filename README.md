@@ -11,9 +11,9 @@ Node.js ab Version 18 ist installiert. Alle Befehle im Projektordner ausführen.
 **1. Image der API laden** (einmalig). Das Image ist zu gross für die Abgabe (ca. 200 MB) und liegt
 deshalb auf OneDrive:
 
-**Download:** ONEDRIVE-LINK
+**Download (OneDrive-Ordner):** <https://1drv.ms/f/c/23f47f65402034de/IgDK1N79dZWCRbeSGzDeVmH3AU6cciBUjlx8AEJg5v39U9k?e=9Q4M8u>
 
-`mathapi.tar.gz` herunterladen, im Projektordner den Ordner `docker-image` anlegen, die Datei
+`mathapi.tar.gz` aus dem Ordner herunterladen, im Projektordner den Ordner `docker-image` anlegen, die Datei
 hineinlegen und laden:
 
 ```
