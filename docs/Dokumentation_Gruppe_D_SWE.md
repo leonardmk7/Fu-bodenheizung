@@ -1,224 +1,273 @@
 # Dokumentation\_Gruppe\_D\_SWE
 
-Nov 29, 2026 · @leo
+Dec 13, 2026 · @leo
 
 ## 1. Business Case, Persona und Nutzerbedürfnisse
 
-### 1.1 Business Case und Ausgangslage
-
-Das Schätztool beantwortet eine einzige Frage: Wie viele Heizschleifen braucht Herr Frei für Wohnzimmer und Flur – und wie sicher ist diese Zahl? Daraus entsteht eine vorbereitete Offertanfrage an den Handwerksbetrieb.
+### 1.1 Business Case
 
 | Element | Inhalt (gemäss Fallsteckbrief) |
 | --- | --- |
-| Business Case | Handwerksbetrieb bietet ein Vorab-Schätztool; Interessent:innen erhalten vor der Offertanfrage eine grobe Einschätzung. Der Betrieb erhält vorqualifizierte Anfragen mit Massen. |
-| Ausgangssituation | Herr Frei will in Wohnzimmer und Flur eine Fussbodenheizung einbauen lassen und vorab wissen, was auf ihn zukommt. |
+| Business Case | Ein Handwerksbetrieb bietet vor der Offertanfrage ein Schätztool an und erhält so Anfragen mit Maßen. |
+| Ausgangslage | Herr Frei will in Wohnzimmer und Flur eine Fussbodenheizung einbauen lassen. |
 | Nutzerziel | Wissen, wie viele Heizschleifen insgesamt nötig sind. |
-| Eingaben | Länge und Breite jedes Raums bzw. Teilbereichs (m). |
-| Fachregel | 1 Heizschleife deckt höchstens 12 m². Massgeblich ist die Summe der Teilflächen. Anzahl wird aufgerundet. |
-| Entscheidung | Anzahl Heizschleifen. |
-| Knappzone | ±0.6 m² um jedes Vielfache von 12 m² (11.4–12.6, 23.4–24.6, …). |
-| Folgehandlung | Offertanfrage mit Räumen und Schleifenzahl an den Betrieb senden. |
+| Eingaben | Länge und Breite jedes Raums bzw. Teilbereichs in m. |
+| Fachregel | 1 Heizschleife deckt höchstens 12 m². Anzahl = Summe der Teilflächen ÷ 12 m², aufgerundet; entschieden wird auf dem exakten API-Wert. Beispiel: 18.5 ÷ 12 = 1.54 → 2. |
+| Knappzone | ±0.6 m² um jedes Vielfache von 12 m² (11.4–12.6, 23.4–24.6 …), Grenzen inklusive. |
+| Folgehandlung | Offertanfrage mit Räumen und Schleifenzahl an den Betrieb. |
 
-Ablauf: Situation → Teilflächen eingeben → REST-API berechnet Gesamtfläche → Regel: Anzahl = aufrunden(Gesamtfläche / 12) → Herr Frei kennt die Schleifenzahl und ihre Sicherheit → Offertanfrage.
+### 1.2 Persona und Nutzerbedürfnisse
 
-Formal, mit A = exakter API-Wert der Gesamtfläche in m²:
+**Vorgegeben:** Herr Frei, 58, renoviert sein Einfamilienhaus und will vorab wissen, was auf ihn zukommt. **Annahmen** (im Usability-Test zu prüfen):
 
-```latex
-n = \left\lceil \frac{A}{12} \right\rceil, \qquad \text{knapp, wenn } |A - 12k| \le 0.6 \text{ für ein } k \ge 1
-```
-
-### 1.2 Persona Herr Frei und Nutzerbedürfnisse
-
-Herr Frei will nicht rechnen, sondern gut vorbereitet ins Gespräch mit dem Handwerker gehen: eine Zahl, die er versteht, und eine Anfrage, die er nicht abtippen muss.
-
-**Vorgegeben (Fallsteckbrief):** 58 Jahre, plant die Renovation seines Einfamilienhauses, will in Wohnzimmer und Flur eine Fussbodenheizung, möchte vorab wissen, was auf ihn zukommt.
-
-**Vertiefung mit begründeten Annahmen** (im Usability-Test bzw. mit dem Betrieb zu prüfen):
-
-| Nr. | Annahme | Begründung | Folge für das Design |
-| --- | --- | --- | --- |
-| A1 | Kein Heizungsfachmann; kennt den Begriff «Heizschleife» kaum. | Privatperson, Renovation ist kein Alltag. | Fachbegriff kurz erklären, Ergebnis in Alltagssprache. |
-| A2 | Hat Masse aus einem Grundriss oder misst mit dem Meterband nach. | Übliche Quelle bei Eigenheimen; Messwerte sind ungenau (± wenige cm). | Eingabe in Metern mit Dezimalen; Messunsicherheit ist ein Grund, knappe Ergebnisse zu erklären. |
-| A3 | Wohnzimmer ist evtl. nicht rechteckig (z. B. L-Form, Essecke). | Typisch für ältere EFH-Grundrisse. | Ein Raum muss aus mehreren Teilbereichen bestehen können. |
-| A4 | Nutzt Laptop oder Tablet zu Hause, in Ruhe, eher abends. | Planungsphase, keine Zeitnot. | Kein Zeitdruck im Ablauf, aber Eingaben dürfen nicht verloren gehen. |
-| A5 | Vorsichtig gegenüber Handwerkerofferten; will verstehen, nicht nur glauben. | Grössere Investition, Vergleich mehrerer Angebote wahrscheinlich. | Rechenweg (Teilflächen → Summe → Regel) sichtbar machen. |
-| A6 | Liest Bildschirmtext evtl. mit Lesebrille. | Alterssichtigkeit ist ab ca. 45 verbreitet. | Gut lesbare Schrift, klare Kontraste, keine winzigen Hinweise. |
-
-**Nutzerbedürfnisse** (Grundlage aller Anforderungen):
+| Nr. | Annahme | Folge fürs Design |
+| --- | --- | --- |
+| A1 | Kein Fachmann, kennt «Heizschleife» kaum. | Begriff erklären, Alltagssprache. |
+| A2 | Misst mit dem Meterband, Abweichung ± wenige cm. | Meter mit Dezimalen, knappe Ergebnisse erklären. |
+| A3 | Wohnzimmer ist evtl. L-förmig. | Raum aus mehreren Teilbereichen. |
+| A4 | Wenig Zeit, will rasch Klarheit. | Wenige Schritte, keine Eingaben verlieren. |
+| A5 | Will verstehen, nicht nur glauben. | Rechenweg zeigen. |
+| A6 | Liest evtl. mit Lesebrille. | Grosse Schrift, guter Kontrast. |
+| A7 | Plant evtl. ein weiteres Stockwerk. | Mehrere Stockwerke erfassbar. |
 
 | ID | Bedürfnis | Herkunft |
 | --- | --- | --- |
-| N1 | Eine eindeutige Antwort: «Sie brauchen voraussichtlich X Heizschleifen.» | Nutzerziel |
-| N2 | Nachvollziehen, wie die Zahl zustande kommt (Teilflächen, Summe, 12-m²-Regel). | A5, Fachregel |
-| N3 | Mehrere Räume und Teilbereiche einfach erfassen und korrigieren. | Eingaben, A3 |
-| N4 | Verstehen, wenn das Ergebnis auf der Kippe steht, und was das für ihn heisst. | Knappzone, A2 |
-| N5 | Merken, wenn eine Eingabe falsch ist oder das System nicht rechnen kann – ohne alles neu eingeben zu müssen. | Pflichtfälle, A4 |
-| N6 | Das Ergebnis ohne Abschreiben an den Betrieb schicken. | Folgehandlung |
-| N7 | Wissen, dass es eine grobe Schätzung ist und keine Offerte. | Business Case |
+| N1 | Eine eindeutige Zahl Heizschleifen. | Nutzerziel |
+| N2 | Nachvollziehen, wie die Zahl entsteht. | A5 |
+| N3 | Mehrere Räume und Teilbereiche erfassen und korrigieren. | A3 |
+| N4 | Verstehen, wenn das Ergebnis knapp ist, und was das heisst. | Knappzone, A2 |
+| N5 | Fehler bemerken, ohne alles neu einzugeben. | A4 |
+| N6 | Ergebnis ohne Abschreiben an den Betrieb schicken. | Folgehandlung |
+| N7 | Wissen, dass es eine Schätzung ist und keine Offerte. | Business Case |
+| N8 | Ein weiteres Stockwerk mitberechnen. | A7 |
+| N9 | In wenigen Schritten zum Ergebnis kommen. | A4 |
+| N10 | Die Räume massstäblich sehen und Grössen prüfen. | A2, A3 |
 
-## 2. User Journey: von der Idee bis zur Offertanfrage
+## 2. User Journey
 
-Die kritischen Momente liegen in Phase 4 und 5: Dort entscheidet sich, ob Herr Frei der Zahl vertraut und die Anfrage abschickt.
+| Phase | Was Herr Frei tut | Pain Point | Bedürfnis |
+| --- | --- | --- | --- |
+| 1. Anlass | Findet das Schätztool auf der Website des Betriebs. | Weiss nicht, welche Angaben nötig sind. | N1, N7, N9 |
+| 2. Maße sammeln | Misst Wohnzimmer (L-Form) und Flur. | Unklar, wie ein L-förmiger Raum erfasst wird. | N3, N8 |
+| 3. Eingeben | Erfasst die Teilflächen, korrigiert einen Tippfehler. | Ein Zahlendreher fällt in einer Liste nicht auf. | N3, N5, N10 |
+| 4. Ergebnis | Sieht Gesamtfläche und Schleifenzahl. | Eine Zahl ohne Herleitung weckt Misstrauen. | N1, N2 |
+| 5. Knappes Ergebnis | Erfährt, dass die Fläche nahe an einer Grenze liegt. | «Knapp» ohne Erklärung wirkt wie ein Fehler. | N4, N7 |
+| 6. Offertanfrage | Lädt das PDF herunter oder versendet es. | Medienbruch, wenn er abtippen müsste. | N6 |
 
-| Phase | Was Herr Frei tut | Gedanken / Gefühl | Pain Point | Bedürfnis |
-| --- | --- | --- | --- | --- |
-| 1. Anlass | Beschliesst Renovation, findet das Schätztool auf der Website des Betriebs. | «Was kostet mich das ungefähr? Wie aufwendig ist das?» – neugierig, etwas unsicher | Weiss nicht, welche Angaben nötig sind. | N7, N1 |
-| 2. Masse sammeln | Holt Grundriss, misst Wohnzimmer (L-Form) und Flur nach. | «Reichen grobe Masse? Wie teile ich die Ecke auf?» | Unklar, wie ein nicht rechteckiger Raum erfasst wird. | N3 |
-| 3. Eingeben | Erfasst Wohnzimmer und Flur als Teilflächen, korrigiert einen Tippfehler. | «Habe ich alles drin?» – konzentriert | Fehlende oder negative Masse; Unsicherheit, ob Komma oder Punkt. | N3, N5 |
-| 4. Ergebnis lesen | Sieht Gesamtfläche und Anzahl Heizschleifen mit Aufschlüsselung. | «Warum 2? Stimmt das?» – prüfend | Eine nackte Zahl ohne Herleitung erzeugt Misstrauen. | N1, N2 |
-| 5. Knappes Ergebnis einordnen | Erfährt, dass die Fläche nahe an einer 12-m²-Grenze liegt. | «Heisst knapp jetzt 1 oder 2?» – verunsichert | «Knapp» ohne Erklärung wirkt wie ein Fehler des Tools. | N4, N7 |
-| 6. Offertanfrage | Übernimmt die Zusammenfassung, ergänzt Kontakt, prüft, sendet. | «Jetzt muss ich nichts abschreiben.» – erleichtert | Medienbruch, wenn er Masse und Zahl abtippen müsste. | N6 |
-| 7. Danach | Erhält Bestätigung; Betrieb meldet sich mit Offerte. | «Ich bin vorbereitet.» | Abweichung zwischen Schätzung und Offerte, wenn nicht erklärt war, dass es eine Schätzung ist. | N7 |
+Bei ungültiger Eingabe oder API-Fehler bleibt Herr Frei in der Eingabe, seine Werte bleiben erhalten.
 
-Ausnahmepfade: Ist eine Eingabe ungültig (Phase 3) oder die API nicht erreichbar (zwischen Phase 3 und 4), bleibt Herr Frei in der Eingabe, seine Werte bleiben erhalten, und er erfährt, was er tun kann.
-
-## 3. User Scenarios und abgeleitete Anforderungen
+## 3. User Scenarios und Anforderungen
 
 ### 3.1 User Scenarios
 
-Sieben Szenarien decken alle Pflichtfälle ab; S1 beschreibt den vollständigen Ablauf, S2 bis S7 die Abweichungen davon.
+| Nr. | Fall | Eingabe | Erwartetes Verhalten |
+| --- | --- | --- | --- |
+| S1 | Normalfall | 4.5 × 3.0 + 4.0 × 1.25 = 18.5 m² | 2 Heizschleifen, nicht knapp; PDF an den Betrieb. |
+| S2 | Genau auf der Grenze | 4.0 × 2.5 + 2.0 × 1.0 = 12.0 m² | 1 Heizschleife, knapp. |
+| S3 | Knapp darüber | 4.0 × 2.5 + 2.0 × 1.15 = 12.3 m² | 2 Heizschleifen, knapp (0.3 m² über der Grenze). |
+| S4 | Knapp darunter\* | 4.0 × 2.5 + 2.0 × 0.8 = 11.6 m² | 1 Heizschleife, knapp (0.4 m² unter der Grenze). |
+| S5 | Ungültige Eingabe | Breite leer, −1.25 oder 450 | Meldung am Feld, bei 450 Frage nach Zentimetern; keine Berechnung, übrige Werte bleiben. |
+| S6 | API-Fehler | Dienst nicht erreichbar | Nach ≤ 10 s Meldung mit «Erneut versuchen», keine geratene Zahl. |
+| S7a | Rundung\* | 3.33 × 3.6 = 11.988 m² | «11.99 m² (genau 11.988 m²)», 1 Heizschleife, knapp. |
+| S7b | Rundung\* | 4.3 × 2.8 = 12.04 m² | 12.04 m², 2 Heizschleifen, knapp. |
+| S8 | Zweites Stockwerk\* | EG 18.5 m²; OG 4.0 × 3.5 + 2.5 × 2.0 = 19.0 m² | Jedes Stockwerk einzeln: 2 + 2 = 4 Heizschleifen (Kapitel 5). |
 
-**S1 – Normalfall mit Offertanfrage.** An einem Abend misst Herr Frei Wohnzimmer (4.5 m × 3.0 m) und Flur (4.0 m × 1.25 m) und gibt beide als Teilflächen ein. Das Tool zeigt: Wohnzimmer 13.5 m², Flur 5.0 m², gesamt 18.5 m². Weil eine Schleife höchstens 12 m² deckt, braucht er 2 Heizschleifen; das Ergebnis liegt klar zwischen den Grenzen 12 und 24 m². Er klickt «Offertanfrage vorbereiten», sieht Räume, Masse und Schleifenzahl vorausgefüllt, ergänzt Name und E-Mail und sendet ab.
+\* Eigener Testwert. S7a und S7b zeigen mit einer Nachkommastelle beide «12.0 m²», entscheiden aber verschieden. Deshalb zwei Nachkommastellen und Entscheid auf dem exakten API-Wert.
 
-**S2 – Genau auf der Grenze.** Herr Frei erfasst 4.0 × 2.5 m (10.0 m²) und 2.0 × 1.0 m (2.0 m²), gesamt 12.0 m². Das Tool sagt: 1 Heizschleife, knapp. Es erklärt, dass die Fläche die Obergrenze einer Schleife genau erreicht und schon wenige Zentimeter mehr Mass eine zweite Schleife nötig machen würden. Herr Frei misst nochmals nach und sendet die Anfrage mit dem Knapp-Hinweis, damit der Betrieb vor Ort prüft.
-
-**S3 – Knapp darüber.** Gleicher Fall, der kleine Bereich misst aber 2.0 × 1.15 m (2.3 m²), gesamt 12.3 m². Das Tool sagt: 2 Heizschleifen, knapp, denn die Fläche liegt 0.3 m² über der 12-m²-Grenze. Herr Frei versteht, warum eine kleine Fläche eine ganze zusätzliche Schleife auslöst.
-
-**Abweichungen im Überblick** («eigener Testwert» = von uns ergänzt, nicht aus dem Fallsteckbrief):
-
-| Szenario | Pflichtfall | Eingabe | Exakter Wert | Entscheidung | Was Herr Frei erfährt |
-| --- | --- | --- | --- | --- | --- |
-| S4 | Knapp darunter (eigener Testwert) | 4.0 × 2.5 + 2.0 × 0.8 | 11.6 m² | 1 Schleife, knapp | Nur 0.4 m² unter der Grenze; Nachmessen lohnt sich. |
-| S5 | Ungültige Eingabe | Flur Breite leer bzw. −1.25 | – | keine | Hinweis direkt am Feld («Bitte eine Breite grösser als 0 m eingeben»); übrige Werte bleiben stehen. |
-| S6 | API-Fehler | gültige Masse, API nicht erreichbar | – | keine | «Die Berechnung ist gerade nicht möglich.» Eingaben bleiben erhalten, Button «Erneut versuchen»; keine geratene Zahl. |
-| S7a | Rundung (eigener Testwert) | 3.33 × 3.6 | 11.988 m² | 1 Schleife, knapp | Anzeige darf nicht «12 m²» suggerieren, dass die Grenze erreicht ist; massgeblich ist der exakte Wert. |
-| S7b | Rundung (eigener Testwert) | 4.3 × 2.8 | 12.04 m² | 2 Schleifen, knapp | Bei einer Nachkommastelle stünde «12.0 m²» neben «2 Schleifen» – scheinbar widersprüchlich; das Tool muss das erklären. |
-
-S7a und S7b zeigen: Gleich gerundete Anzeige (12.0 m²), aber unterschiedliche Entscheidung. Deshalb entscheidet das System immer auf dem exakten API-Wert.
-
-### 3.2 Abgeleitete Anforderungen
-
-Je drei funktionale und nichtfunktionale Anforderungen decken alle Bedürfnisse N1–N7 ab; jede hat ein prüfbares Akzeptanzkriterium.
-
-**Funktionale Anforderungen**
+### 3.2 Anforderungen
 
 | ID | Anforderung | Abgeleitet aus | Akzeptanzkriterium |
 | --- | --- | --- | --- |
-| FA1 | Das System muss beliebig viele Teilflächen mit Raumname, Länge und Breite (m) erfassen, ändern und löschen können und ungültige Werte (leer, ≤ 0, keine Zahl) feldgenau zurückweisen. | N3, N5; Journey 2–3; S1, S5 | Wohnzimmer aus 2 Teilbereichen + Flur erfassbar; bei Breite −1.25 erscheint eine Meldung am Feld, andere Eingaben bleiben erhalten, es wird nichts berechnet. |
-| FA2 | Das System muss die Gesamtfläche über die REST-API berechnen, die Anzahl Heizschleifen als aufrunden(exakter API-Wert / 12) bestimmen und das Ergebnis mit Teilflächen, Summe und angewendeter Regel anzeigen. | N1, N2; Journey 4; S1, S7 | 18.5 m² → 2; 12.0 → 1; 12.3 → 2; 11.988 → 1; 12.04 → 2. Ohne gültige API-Antwort wird keine Zahl angezeigt (S6). |
-| FA3 | Das System muss Ergebnisse in der Knappzone (höchstens 0.6 m² von einem Vielfachen von 12 m² entfernt) als knapp kennzeichnen, den Abstand zur Grenze nennen und erklären, was das für Herrn Frei bedeutet; diese Angaben werden vorausgefüllt in die Offertanfrage übernommen. | N4, N6, N7; Journey 5–6; S2–S4 | 12.0, 12.3, 11.6 → Knapp-Hinweis mit Abstand; 18.5 → kein Hinweis. Offertanfrage enthält Räume, Masse, Summe, Schleifenzahl und Knapp-Status ohne erneute Eingabe. |
+| FA1 | Teilflächen (Name, Länge, Breite je 0.25–20 m) in einem oder mehreren Stockwerken erfassen, ändern, löschen; massstäblicher Grundriss. | N3, N5, N8, N10; S1, S5, S8 | L-Wohnzimmer aus 2 Teilen plus Flur erfassbar; −1.25 oder 0.2 → Meldung am Feld, übrige Werte bleiben. |
+| FA2 | Gesamtfläche über die REST-API; Anzahl = aufrunden(exakter API-Wert ÷ 12) mit Herleitung. | N1, N2; S1, S7 | 18.5 → 2; 12.0 → 1; 12.3 → 2; 11.988 → 1; 12.04 → 2. Ohne gültige API-Antwort keine Zahl. |
+| FA3 | Knappzone kennzeichnen, Abstand zur Grenze und Folgen nennen; alles im PDF. | N4, N6, N7; S2–S4 | 12.0, 12.3, 11.6 → Hinweis; 18.5 → keiner. PDF enthält Räume, Maße, Summe, Schleifenzahl, Hinweis. |
+| NFA1 | Ohne Fachwissen verständlich, höchstens drei Schritte bis zum Ergebnis. | N1, N4, N9; A1, A4 | 4 von 5 Testpersonen geben nach S2 und S3 Schleifenzahl und «knapp» richtig wieder. |
+| NFA2 | Bei API-Fehler innert 10 s Meldung mit Handlungsoption; Eingaben bleiben. | N5; S6 | API aus: Meldung ≤ 10 s, «Erneut versuchen», Eingaben noch da. |
+| NFA3 | Flächen mit 2 Nachkommastellen, bei Abweichung exakter Wert daneben; Text ≥ 16 px, Kontrast WCAG 2.2 AA. | N2, N4; A2, A6; S7 | S7a «11.99 m²» → 1, S7b «12.04 m²» → 2; Kontrastprüfung bestanden. |
 
-**Nichtfunktionale Anforderungen**
+**Ableitung am Beispiel FA3:** 12.0 und 12.3 m² ergeben verschiedene Zahlen (S2, S3), der Unterschied liegt in der Messungenauigkeit (A2). Herr Frei braucht deshalb den Hinweis (N4), der Betrieb braucht ihn in der Anfrage (N6). Jedes Bedürfnis N1–N10 ist mindestens einer Anforderung zugeordnet.
 
-| ID | Anforderung | Abgeleitet aus | Akzeptanzkriterium |
-| --- | --- | --- | --- |
-| NFA1 | Verständlichkeit: Ergebnis und Knapp-Hinweis sind ohne Fachwissen verständlich; Fachbegriffe («Heizschleife») werden in einem Satz erklärt. | N1, N4; A1, A5 | Im Usability-Test geben mind. 4 von 5 Testpersonen nach S2 und S3 korrekt wieder, wie viele Schleifen nötig sind und was «knapp» heisst. |
-| NFA2 | Fehlertoleranz: Bei API-Fehler oder Zeitüberschreitung erscheint innerhalb von 10 s eine verständliche Meldung mit Handlungsoption; Eingaben gehen nie verloren. | N5; A4; S6 | Bei abgeschalteter API: Meldung nach ≤ 10 s, «Erneut versuchen» vorhanden, alle Eingaben noch da. |
-| NFA3 | Genauigkeit und Konsistenz der Anzeige: Flächen werden mit 2 Nachkommastellen angezeigt; fällt ein gerundeter Anzeigewert auf eine Grenze, wird auf den exakten Wert hingewiesen. Gut lesbar (Text ≥ 16 px, Kontrast nach WCAG 2.2 AA). | N2, N4; A2, A6; S7 | S7a zeigt «11.99 m²» und 1 Schleife, S7b «12.04 m²» und 2 Schleifen; Kontrastprüfung bestanden. |
+## 4. UX-Konzept (Design 0.3)
 
-Ableitung am Beispiel FA3: Die Fachregel erzeugt bei 12.0 und 12.3 m² verschiedene Ergebnisse, obwohl sich die Flächen um 0.3 m² unterscheiden (S2/S3). Weil Herr Frei mit dem Meterband misst (A2), liegt diese Differenz im Bereich seiner Messungenauigkeit. Er braucht daher nicht nur die Zahl, sondern die Information, dass sie kippen kann (N4) – und der Betrieb braucht dieselbe Information in der Anfrage (N6).
+Stand vor den Usability-Tests; Änderungen danach in Kapitel 8. Befunde F1–F12 siehe 6.3.
 
-### 3.3 Rückverfolgbarkeit
+### 4.1 Ablauf
 
-Jedes Bedürfnis lässt sich über eine Journey-Phase und mindestens ein Szenario auf eine Anforderung zurückführen; keine Anforderung steht ohne Bedürfnis da.
+Drei Seiten, die Schrittanzeige bleibt beim Scrollen sichtbar (F5): **1. Maße eingeben** (Begriffserklärung, eine Zeile pro Teilfläche, Grundriss) → **2. Ergebnis** (Schleifenzahl, Knapp-Hinweis, Zahlenstrahl, Herleitung) → **3. Offertanfrage** (PDF-Vorschau, dann herunterladen oder mit Name und E-Mail versenden, F12).
 
-| Bedürfnis | Journey-Phase | Szenario | Anforderung |
-| --- | --- | --- | --- |
-| N1 Eindeutige Zahl | 4 Ergebnis lesen | S1 | FA2, NFA1 |
-| N2 Nachvollziehbarkeit | 4 Ergebnis lesen | S1, S7 | FA2, NFA3 |
-| N3 Mehrteilige Eingabe | 2 Masse sammeln, 3 Eingeben | S1, S5 | FA1 |
-| N4 Knappheit verstehen | 5 Knappes Ergebnis einordnen | S2, S3, S4, S7 | FA3, NFA1, NFA3 |
-| N5 Fehler erkennen, nichts verlieren | 3 Eingeben, Ausnahmepfad | S5, S6 | FA1, NFA2 |
-| N6 Ohne Abschreiben anfragen | 6 Offertanfrage | S1, S2 | FA3 |
-| N7 Schätzung, keine Offerte | 1 Anlass, 5, 7 Danach | S2 | FA3 |
+### 4.2 Eingabe und Grundriss
 
-## 4. UX-Konzept und zentrale Designentscheidungen
+- **Begriff zuerst:** Ein Absatz erklärt Heizschleife und 12-m²-Regel, ein Pflicht-Häkchen bestätigt das Lesen (A1, F3).
+- **Eine Zeile pro Teilfläche:** Bezeichnung per Dropdown oder Freitext, daneben Länge × Breite (F10).
+- **Prüfung am Feld:** 0.25–20 m, Komma oder Punkt; über 20 m fragt die Meldung nach Zentimetern (F8, F9).
+- **L-förmige Räume:** Anleitung, den Raum in zwei Rechtecke zu teilen (A3).
+- **Fehler verzeihen:** «Rückgängig», Eingaben bleiben im Browser gespeichert (N5).
+- **Grundriss:** massstäblich auf 1-m-Raster; ein Zahlendreher fällt sofort auf (N10, F7).
 
-*Noch offen.*
+### 4.3 Ergebnis
+
+- **Antwort zuerst:** «2 Heizschleifen» und «Bis 24 m² reichen 2 Schleifen.» (N1)
+- **Knapp-Hinweis:** nur in der Knappzone; nennt Abstand zur Grenze und Folgen (mehr Rohr und Arbeitszeit bzw. kühle Stellen), keine Preise (N4, N7, F6).
+- **Zahlenstrahl:** Schleife darunter, benötigte, darüber; Knappzonen schraffiert (F11).
+- **Herleitung:** Raum, Maße, Fläche, Summe und Regel, zwei Nachkommastellen (N2, NFA3).
+
+### 4.4 Verworfene Alternativen
+
+| Alternative | Warum verworfen |
+| --- | --- |
+| Alles auf einer Seite | Eingabe, Ergebnis und Anfrage laufen ineinander. |
+| Fläche direkt in m² eingeben | Herr Frei misst Seiten, nicht Flächen (A2). |
+| Schleifen pro Raum berechnen | Widerspricht der Fachregel: 13.5 + 5.0 m² ergäben 2 + 1 = 3 statt 2. |
+| Vorschlags-Buttons für Raumnamen | Ungewohnt, Bezeichnung war nicht änderbar (F1, F10). |
+| Preise im Knapp-Hinweis | Keine verlässlichen Preise vorhanden (N7). |
 
 ## 5. API, Fehlerfälle, Grenzwerte und Knappzonen
 
-*Noch offen: Antwortstruktur der API, Fehlerzustände, Umgang mit Grenzwerten und Knappzonen im Prototyp.*
+**API:** `math-formulas:v1.2`, `POST /v1/rectangle/area` mit `{"a": Länge, "b": Breite}` in m, Antwort `{"area": Fläche}`. Fachliche Fehler kommen mit HTTP 200 als `messageOutputList`. Die API kennt keine Summe: Der Prototyp ruft sie pro Teilfläche auf und addiert die exakten Werte ohne Zwischenrundung. Ohne API-Antwort keine Zahl.
 
-### 5.1 Grenzen der Fachregel und offene Fragen
+| Fall | Erkennung | Meldung an Herrn Frei |
+| --- | --- | --- |
+| Ungültige Eingabe | Feldprüfung vor dem Aufruf | Hinweis am Feld, kein Aufruf |
+| Eingabe abgelehnt | `messageOutputList` mit ERROR oder MANDATORY | «… hat die Abmessungen nicht angenommen.» |
+| Zeitüberschreitung | keine Antwort nach 10 s | «… hat nicht rechtzeitig geantwortet.» |
+| Nicht erreichbar | Netzwerkfehler, HTTP 404 oder 5xx | «… ist nicht erreichbar.» |
+| Antwort ungültig | kein JSON, `area` fehlt oder ≤ 0, HTTP 401/403 | «… hat eine unvollständige Antwort geliefert.» |
 
-Die Regel bleibt wie vorgegeben; ihre Grenzen begründen aber, warum das Tool das Ergebnis als Schätzung kommuniziert (N7).
+Jede API-Meldung beginnt mit «Die Berechnung ist im Moment nicht möglich.», sagt, dass die Eingaben bleiben, und bietet «Erneut versuchen» (NFA2, S6).
 
-- **Summe statt Raum:** Die Regel addiert Wohnzimmer und Flur. In der Praxis erhält oft jeder Raum eigene Kreise, damit er separat geregelt werden kann. Das Tool kann daher weniger Schleifen ausweisen als der Betrieb später offeriert.
-- **Annahme Fläche = Heizfläche:** Wir setzen die eingegebene Grundfläche der beheizten Fläche gleich. Einbauten, Randzonen und der Weg zum Verteiler werden bewusst nicht berücksichtigt.
-- **Harte Schwelle:** 0.3 m² Unterschied können eine ganze Schleife ausmachen (S2/S3). Die Knappzone mildert das nur kommunikativ, nicht fachlich.
+**Grenzwerte:** Entschieden wird auf dem exakten API-Wert, nachdem Gleitkomma-Rauschen entfernt ist (24.000000000000004 → 24). 11.4 und 12.6 m² gelten als knapp. Angezeigt werden zwei Nachkommastellen, bei Abweichung steht der exakte Wert daneben.
 
-Offene Fragen an den Fallgeber:
+**Grenzen der Regel:** In der Praxis bekommt oft jeder Raum eigene Kreise, die Offerte kann also mehr Schleifen ausweisen. 0.3 m² können eine ganze Schleife ausmachen; die Knappzone erklärt das, ändert es aber nicht. Stockwerke (eigene Erweiterung) werden einzeln gerechnet, weil ein Heizkreis nicht über Geschosse führt; alle Pflichtfälle zeigen wir mit einem Stockwerk.
 
-- [ ] Sind die Grenzen der Knappzone inklusiv (11.4 und 12.6 m² gelten als knapp)?
-- [ ] Gibt es eine Obergrenze für Anzahl Teilflächen oder Masse pro Raum?
-- [ ] Liefert die API Werte als Gleitkommazahl? Dann können Artefakte wie 24.000000001 beim Aufrunden eine Schleife zu viel ergeben – in Schritt 3 prüfen.
+**Prüfung:** `npm test` prüft die Regel mit allen Werten aus Kapitel 3 und die Übersetzung der API-Antworten in die Fehlerarten. Wie man die API mit allen Pflichtfällen testet (automatisch, per `curl` und in der App, inkl. API-Ausfall und Zeitüberschreitung), steht im `README.md` unter «API testen».
 
 ## 6. Cognitive Walkthrough und Nielsen-Evaluation
 
-*Cognitive Walkthrough noch offen.*
+### 6.1 Cognitive Walkthrough am eigenen Prototyp (Design 0.3)
 
-### 6.1 Feedback zu Design 0.1 (SWE)
+Wir sind Design 0.3 Schritt für Schritt als Herr Frei durchgegangen (Desktop 1280 × 900 px, Demo-API). **Aufgabe:** L-Wohnzimmer (4.0 × 2.5 + 2.0 × 1.15 m) erfassen, Schleifenzahl ermitteln, Offertanfrage senden. **Prüffragen:** Z = Ziel klar? A = Aktion sichtbar? V = Zusammenhang verständlich? F = Feedback erkennbar? (✓ erfüllt, (✓) mit Mühe, ✗ nicht erfüllt)
 
-### Schritt 1: Räume erfassen
+| Nr. | Aktion | Z · A · V · F | Problem |
+| --- | --- | --- | --- |
+| C1 | Eingabe finden | ✓ · ✗ · ✓ · – | Banner ca. 360 px hoch, die erste Eingabezeile liegt unter dem Bildrand. |
+| C2 | Erklärung lesen, Häkchen setzen | ✗ · ✓ · ✗ · ✗ | Dass das Häkchen Pflicht ist, zeigt erst eine Fehlermeldung nach «Berechnen». |
+| C3 | L-Hilfe öffnen | ✓ · ✗ · ✓ · ✓ | Sieht aus wie eine Überschrift, reiner Text ohne Skizze. |
+| C4 | Essecke erfassen | ✓ · (✓) · ✗ · ✓ | «Andere Bezeichnung» zuunterst im Dropdown; Grundriss zeigt zwei getrennte Rechtecke statt eines L. |
+| C5 | Ergebnis lesen | ✓ · ✓ · (✓) · ✓ | Knappzone nur als «±0.6 m²», ohne Bereich und Beispiel. |
+| C6 | Weiter zur Offertanfrage | ✗ · (✓) · ✗ · ✓ | Aufgabe gilt mit dem Ergebnis als gelöst; Vorschau zeigt Grundriss und Tabelle zum dritten Mal. |
+| C7 | PDF senden | ✓ · ✓ · ✓ · (✓) | Vierte Ansicht, Schrittanzeige bleibt auf 3; «Zurück» heisst je nach Seite anders. |
 
-**Bugs**
+**Ergebnis:** Die Kernaufgabe ist lösbar. Hürden liegen am Anfang (Banner, Häkchen, L-Hilfe, Beschriftungen nur 14 px) und am Ende (eigener PDF-Schritt, uneinheitliche Navigation). Das deckt sich mit U1–U3, U5, U6 und U8.
 
-1. **Bezeichnung nicht änderbar:** Hat man eine Teilfläche hinzugefügt, lässt sich ihre Bezeichnung im Feld «Raum / Teilbereich» nicht mehr ändern.
-2. **Begriff «Masse»:** Die Abmessungen heissen in der Oberfläche «Masse». In Deutschland steht «Masse» für Gewicht, gemeint ist «Maße». Das kann Nutzer:innen verwirren.
+### 6.2 Heuristische Evaluation nach Nielsen (Design 0.3)
 
-**Bedienbarkeit**
+Schwere: 0 kein Problem, 1 kosmetisch, 2 gering, 3 gross, 4 katastrophal.
 
-1. **Fehlende Begriffserklärung:** Der Begriff «Heizschleife» wird zu Beginn nicht erklärt. Die Definition sollte am Anfang stehen. Erst wenn die Nutzer:innen bestätigen, dass sie sie gelesen haben, sollte die Berechnung möglich sein.
-2. **Überflüssiges Grafikelement:** Die Grafik oben rechts im Header hat keinen Nutzen und sollte entfernt werden.
-3. **Aktueller Schritt nicht immer sichtbar:** Die Schrittanzeige verschwindet beim Scrollen, zum Beispiel wenn man auf der Ergebnisseite nach unten scrollt. Die Nutzer:innen sehen dann nicht mehr, in welchem Schritt sie sich befinden. Damit ist Heuristik 7 «Erkennen ist besser als Erinnern» nicht erfüllt.
-4. **Folgen eines knappen Ergebnisses unklar:** Bei einem knappen Ergebnis erklärt die App zwar, warum es knapp ist. Was das praktisch bedeutet, bleibt aber offen. Die Nutzer:innen können nicht einschätzen, was eine Heizschleife mehr oder weniger für sie bedeutet: Mehrkosten und zusätzliche Arbeitszeit beim Handwerksbetrieb, oder ob ein Raum mit einer Schleife zu wenig weniger warm wird. Nach Heuristik 2 «Übereinstimmung zwischen System und der Realwelt» soll das System die Sprache der Anwender:innen sprechen, mit Worten, Phrasen und Konzepten, die ihnen vertraut sind. Das ist hier nicht erfüllt.
-5. **Keine Visualisierung der Räume:** Die eingegebenen Räume werden nicht grafisch dargestellt. Dadurch fallen Eingabefehler nicht auf, etwa wenn die Küche in der App grösser ist als der Flur, in der Realität aber kleiner. Damit ist Heuristik 5 «Fehlerprävention» nicht erfüllt.
+| Heuristik | Befund | Schwere | Umsetzung |
+| --- | --- | --- | --- |
+| H1 Systemstatus | E-Mail-Formular ist eine vierte Ansicht, Anzeige bleibt auf 3. | 1 | PDF-Aktionen auf der Ergebnisseite |
+| H2 Reale Welt | Knappzone nur abstrakt (±0.6 m²). | 2 | Bereich 11.40–12.60 m², Zentimeter-Beispiel |
+| H3 Kontrolle und Freiheit | Zurück nur am Seitenende, Schrittanzeige nicht klickbar. | 2 | Schrittanzeige klickbar, Zurück/Weiter überall |
+| H4 Konsistenz | Drei Namen für «Zurück»; L-Hilfe zeigt nicht, dass sie aufklappt. | 2 | Einheitliche Navigation, «Anleitung anzeigen ▾» |
+| H5 Fehlervermeidung | Prüfung direkt am Feld: leer, keine Zahl, unter 0.25 m oder über 20 m wird gemeldet, bei über 20 m mit dem Hinweis «in Zentimetern gemessen? (4.5 statt 450)». Berechnet wird erst, wenn alle Werte gültig sind. Komma und Punkt sind erlaubt. Ein entfernter Raum lässt sich mit «Rückgängig» zurückholen. Eine unplausible Gesamtfläche (19.1 × 20 m = 382 m²) wird nicht gewarnt. | 1 | Schritt «Anordnen»: massstäblicher Grundriss macht falsche Grössen sichtbar |
+| H6 Erkennen statt Erinnern | Schritt, Herleitung und Regel stets sichtbar. | 0 | – |
+| H7 Effizienz | Pflicht-Häkchen und eigener Offertschritt kosten Klicks. | 2 | Häkchen entfernt, Offertanfrage integriert |
+| H8 Ästhetik | Banner verdeckt die Eingabe; Grundriss und Tabelle erscheinen dreimal. | 3 | Helle Kopfzeile, Wiederholungen entfernt |
+| H9 Fehler beheben | Meldungen am Feld gut; das Häkchen meldet sich erst nach dem Klick. | 1 | entfällt mit dem Häkchen |
+| H10 Hilfe | L-Hilfe ohne Skizze. | 2 | Skizze mit Rechteck A und B |
 
-*Hinweis zum KI-Einsatz: Dieses Feedback haben wir selbst erarbeitet. Claude (KI) hat es nur sprachlich überarbeitet, inhaltlich wurde nichts ergänzt oder verändert.*
+**Priorisierung:** zuerst H8 (Schwere 3), dann die Befunde mit Schwere 2 in der Reihenfolge des Ablaufs: H7, H10, H2, H3, H4. Danach H1, H5 und H9 (Schwere 1).
 
-### 6.2 Feedback zu Design 0.2 (SWE)
+### 6.3 Befunde zu Design 0.1 und 0.2
 
-**Bugs**
+| Nr. | Version | Befund |
+| --- | --- | --- |
+| F1 | 0.1 | Bug: Bezeichnung einer Teilfläche nicht mehr änderbar. |
+| F2 | 0.1 | Bug: «Masse» statt «Maße». |
+| F3 | 0.1 | «Heizschleife» wird nicht erklärt. |
+| F4 | 0.1 | Grafik im Header ohne Nutzen. |
+| F5 | 0.1 | Schrittanzeige verschwindet beim Scrollen (H6). |
+| F6 | 0.1 | Unklar, was eine Schleife mehr oder weniger bedeutet (H2). |
+| F7 | 0.1 | Räume nicht grafisch, falsche Grössen fallen nicht auf (H5). |
+| F8 | 0.2 | Bug: beliebig kleine Maße, Minimum 0.25 m festgelegt. |
+| F9 | 0.2 | Bug: beliebig grosse Maße, Maximum 20 m festgelegt. |
+| F10 | 0.2 | Vorschlags-Buttons für Raumnamen ungewohnt. |
+| F11 | 0.2 | Balken ab 0 m² zeigt unnötig viele Schleifen. |
+| F12 | 0.2 | Offertanfrage soll als PDF herunterladbar und versendbar sein. |
 
-1. **Zu kleine Abmessungen möglich:** Teilflächen dürfen derzeit beliebig klein sein. Wir legen eine Mindestlänge und -breite von 0.25 m fest; kleinere Werte sollen abgewiesen werden.
-2. **Zu grosse Abmessungen möglich:** Länge und Breite einer Teilfläche sollen höchstens 20 m betragen. Grössere Werte sollen abgewiesen werden.
+## 7. Usability-Tests
 
-**Bedienbarkeit**
+**Testaufbau:** Fünf Testpersonen aus anderen Gruppen, Design 0.3, freie Nutzung mit lautem Denken, keine festen Aufgaben.
 
-1. **Raumbezeichnung per Dropdown oder Freitext:** Die Vorschlags-Buttons unter dem Feld «Raum / Teilbereich» sind ungewohnt. Die Bezeichnung soll entweder aus einem Dropdown-Menü gewählt oder von Hand eingegeben werden können.
-2. **Kapazitätsbalken bei grossen Flächen unübersichtlich:** Der Balken zeigt immer den ganzen Bereich ab 0 m². Bei einer grossen Fläche werden dadurch viele Heizschleifen dargestellt, die für die Entscheidung keine Rolle spielen. Die Nutzer:innen müssen nur wissen, zwischen welchen Heizschleifen ihr Ergebnis liegt. Der Balken soll deshalb nur einen Ausschnitt um das Ergebnis zeigen: die Heizschleife direkt darunter und direkt darüber (z. B. 8 bis 10 bei einem Ergebnis von 9).
-3. **Offertanfrage als PDF:** Aus den Angaben soll ein PDF erstellt werden. Die Nutzer:innen sollen es herunterladen und per E-Mail an den Betrieb schicken können.
+**Passen sie zur Zielgruppe?** Teilweise. Studierende sind jünger und geübter als Herr Frei; Probleme mit Schrift und Navigation dürften bei ihm stärker auftreten. Fachwissen zur Fussbodenheizung hatte wie er niemand. API-Fehler und Rundung wurden nicht gezielt geprüft.
 
-*Hinweis zum KI-Einsatz: Dieses Feedback haben wir selbst erarbeitet. Claude (KI) hat es nur sprachlich überarbeitet, inhaltlich wurde nichts ergänzt oder verändert.*
+Im Folgenden das Feedback in Kurzform:
 
-## 7. Usability-Tests und wichtigste Findings
-
-*Noch offen.*
+| Nr. | Finding | Umsetzung |
+| --- | --- | --- |
+| U1 | Pflicht-Häkchen unnötig, Erklärung gut. | Häkchen entfernt. |
+| U2 | Kein Zurück-Button gefunden (Zurück-Links uneinheitlich, Schrittanzeige nicht klickbar). | «Zurück» und «Weiter» auf jeder Seite, Schrittanzeige klickbar. |
+| U3 | Hilfe für L-förmige Zimmer verwirrend. | Kasten mit Skizze (Rechteck A und B). |
+| U4 | Schrift evtl. zu klein. | Grundschrift 17 → 18 px, Beschriftungen 14 → 16 px. |
+| U5 | Letzte Schritte wiederholen dieselben Angaben. | Offertanfrage in die Ergebnisseite integriert. |
+| U6 | Knappgrenze besser erklären. | Bereich in m², Beispiel, Folgen, schraffierte Zone. |
+| U7 | Räume selbst anordnen, per Drag & Drop. | Schritt «Anordnen»: verschieben, drehen, färben. |
+| U8 | Banner hässlich. | Helle Kopfzeile mit Logo und Schrittanzeige. |
 
 ## 8. Vorher-Nachher-Beispiele
 
-*Noch offen: 3–5 Beispiele mit Versionsstand, Befund, Änderung und kurzer Begründung.*
+Vorher = Design 0.3, Nachher = aktueller Prototyp.
+
+### B1 – Räume selbst anordnen (U7)
+
+Wer die Räume wie in der Wohnung anordnet, erkennt falsche Maße eher (N10).
+
+| Vorher | Nachher |
+| --- | --- |
+| &#91;image: Vorher: fester Grundriss\] | &#91;image: Nachher: Räume verschieben, drehen, färben\] |
+
+### B2 – Offertanfrage auf der Ergebnisseite (U5)
+
+Vorher eine eigene Seite mit PDF-Vorschau. Jetzt stehen Aufstellung und PDF-Aktionen direkt unter dem Ergebnis, ein Schritt weniger (N9).
+
+| Vorher | Nachher |
+| --- | --- |
+| &#91;image: Vorher: eigene Seite Offertanfrage\] | &#91;image: Nachher: Aufstellung und PDF-Aktionen auf der Ergebnisseite\] |
+
+### B3 – Knappzone verständlich machen (U6, F6)
+
+Mit Bereich, Beispiel und Folgen kann Herr Frei einschätzen, ob er nachmessen soll.
+
+| Vorher | Nachher |
+| --- | --- |
+| &#91;image: Vorher: kurzer Knapp-Hinweis\] | &#91;image: Nachher: Knappzone mit Bereich, Beispiel und Folgen\] |
+
+### B4 – Navigation, Häkchen, Kopfzeile, Schrift (U1, U2, U4, U8)
+
+Vorher gab es keinen einheitlichen Zurück-Button; jetzt hat jede Seite unten «Zurück» links und «Weiter» rechts, die Schrittanzeige ist anklickbar. Das Pflicht-Häkchen ist weg, eine helle Kopfzeile ersetzt das Banner, die Schrift ist grösser.
+
+| Vorher | Nachher |
+| --- | --- |
+| &#91;image: Vorher: dunkles Banner, Pflicht-Häkchen, L-Hilfe ohne Hinweis aufs Aufklappen\] | &#91;image: Nachher: helle Kopfzeile mit klickbarer Schrittanzeige, Erklärung ohne Häkchen, L-Hilfe mit «Anleitung anzeigen»\] |
 
 ## 9. Reflexion, KI-Einsatz und Rollenzuordnung
 
 ### 9.1 KI-Vermerk pro Schritt
 
-**KI-Vermerk Schritt 1** (Entwurf – von der Gruppe zu vervollständigen):
-
-| Frage | Eintrag |
-| --- | --- |
-| Wo eingesetzt | Erstentwurf von Persona-Annahmen, Journey, Szenarien und Anforderungen mit einem KI-Assistenten (Claude) auf Basis des Fallsteckbriefs. |
-| Übernommen | \[von der Gruppe auszufüllen\] |
-| Verworfen / angepasst | \[z. B. Annahmen, die nicht zur Zielgruppe passen\] |
-| Wie geprüft | Alle Rechenwerte (18.5, 12.0, 12.3, 11.6, 11.988, 12.04 m²) gegen die Fachregel nachgerechnet; Annahmen A1–A6 als zu validieren markiert; \[eigene Prüfschritte ergänzen\] |
-
-*KI-Vermerke für die Schritte 2–5 noch offen.*
+| Schritt | KI-Einsatz | Übernommen, angepasst, geprüft |
+| --- | --- | --- |
+| 1 Anforderungen | Claude: Erstentwurf von Annahmen, Journey, Szenarien und Anforderungen aus dem Fallsteckbrief; Brainstorming und Ausformulierung von FA und NFA. | Grossteils übernommen. Geprüft: alle Rechenwerte gegen die Fachregel nachgerechnet. |
+| 2 UX-Konzept | Claude: Entwurf von Kapitel 4 und erster UI-Prototyp. | Struktur übernommen. Die KI beschrieb zuerst den aktuellen Stand; die Gruppe hat auf Design 0.3 korrigiert und deutlich angepasst. Am UI-Prototyp von Claude haben wir weitergearbeitet und ihn mit den Heuristiken und der Nielsen-Evaluation ausgearbeitet. Geprüft gegen Screenshots von 0.3. |
+| 3 API | Claude: API-Anbindung (`src/api.js`), Fehlerarten, automatische Tests, Kapitel 5. | Übernommen. Geprüft: `npm test` und `curl` live gegen die echte API, alle Pflichtfälle bestanden. |
+| 4 Prototyp | Claude: Umsetzung des React-Prototyps nach den Vorgaben und dem Feedback der Gruppe. | Die Gruppe hat Ablauf, Inhalte und alle Änderungen vorgegeben (Design 0.1 bis heute). Geprüft: alle Pflichtfälle im Testmodus durchgeklickt. |
+| 5 Evaluation | Claude: Design 0.3 durchgeklickt (CW), gegen die Heuristiken geprüft, Tabellen entworfen; F- und U-Befunde sprachlich gekürzt. | Prüffragen, Befunde und Findings stammen von der Gruppe und Tester anderer Gruppen. Geprüft gegen die Usability-Findings und Screenshots von 0.3. |
 
 ### 9.2 Rollenzuordnung
 
-*Noch offen: wer für welchen der fünf HCD-Schritte federführend ist.*
+1 Anforderungen: Adetoke, Julien · 2 UX-Konzept: Leonard, Adetoke · 3 API und Systemverhalten: Jannik · 4 Prototyp: Leonard · 5 Evaluation: Julien, Jannik
 
 ### 9.3 Reflexion
 
-*Noch offen.*
+*Der folgende Text ist **nicht** KI-generiert.*
+
+Die Gruppenarbeit hat Spaß gemacht und einen dazu gebracht, beim Thema HCD ein wenig über den Tellerrand zu schauen. Insbesondere als Personen anderer Gruppen unseren Prototyp getestet haben, haben wir durch das wertvolle Feedback grosse Fortschritte bei der reibungslosen Bedienbarkeit unseres User-Interfaces erzielt. Auch das Anwenden der Heuristiken war sehr interessant, da man erkennt, dass KI diesbezüglich (noch) gravierende Fehler machen kann und der Mensch eine entscheidende Rolle beim Designen und Testen von Apps hat.
